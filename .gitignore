@@ -1,0 +1,7 @@
+# gerado pelo Godot
+.godot/
+# a versão web é gerada pelo GitHub (ver .github/workflows/publicar.yml)
+web/
+# nunca enviar chaves ou dados de jogador
+*.cfg.local
+.env
