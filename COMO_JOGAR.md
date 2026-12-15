@@ -36,7 +36,7 @@ Na tela inicial:
 3. **Despertar**: descubra o próprio nome com 3 pistas e escolha entre 5 nomes parecidos. Errar deixa as pessoas desconfiadas.
 4. **Cidade de Velgard**: converse, leia, anote, compre, treine, faça amigos.
 5. **Portal do Labirinto**: só abre de tempos em tempos (veja abaixo).
-6. **Labirinto**: corredores, paredes e becos. Derrote as ondas de monstros andar por andar; a saída abre no coração do Labirinto. A cada 3 andares (e no décimo) surge uma **Fenda com um Guardião**.
+6. **Labirinto**: corredores, paredes e becos. Derrote as ondas de monstros andar por andar; a saída (o portal) abre num canto, e o Guardião fica no coração. Paredes bloqueiam a sua visão: o que está atrás delas você não enxerga. No 1º andar só há tochas no centro. A cada 3 andares (e no décimo) surge uma **Fenda com um Guardião**.
 7. **Acampamento**: depois de cada andar, desça mais ou volte para a cidade.
 
 **Para zerar:** vença o **10º andar**. Dizem que quem presta atenção demais na cidade encontra outro caminho...

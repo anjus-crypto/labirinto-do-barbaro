@@ -1179,13 +1179,19 @@ func _build_floor() -> void:
 
 	# poucas tochas: o resto é escuro
 	torches.clear()
-	for p in pillars:
-		if p.size.x > p.size.y and rng.randf() < 0.3:
-			torches.append(Vector2(p.get_center().x, p.end.y + 4))
-	var tx := 200.0
-	while tx < full.x - 100.0:
-		torches.append(Vector2(tx, WALL - 6))
-		tx += 480.0
+	if floor_num == 1:
+		# primeiro andar: tochas só no centro
+		var c := arena.get_center()
+		for off in [Vector2(-150, -150), Vector2(150, -150), Vector2(-150, 150), Vector2(150, 150), Vector2(0, -230), Vector2(0, 230)]:
+			torches.append(c + off)
+	else:
+		for p in pillars:
+			if p.size.x > p.size.y and rng.randf() < 0.3:
+				torches.append(Vector2(p.get_center().x, p.end.y + 4))
+		var tx := 200.0
+		while tx < full.x - 100.0:
+			torches.append(Vector2(tx, WALL - 6))
+			tx += 480.0
 
 	_place_player(maze.center(maze.start))
 	_spawn_companions()
@@ -1454,12 +1460,12 @@ func _spawn_pickup(pos: Vector2, kind: String, value: int, essence_id := "") -> 
 func _spawn_portal() -> void:
 	var portal = PortalScript.new()
 	portal.main = self
-	portal.position = arena.get_center()
+	portal.position = maze.exit_point()
 	world.add_child(portal)
 	for p in get_tree().get_nodes_in_group("pickups"):
 		if p.kind != "essence":
 			p.force_magnet = true
-	show_message("Andar limpo! Um portal se abriu no coração do Labirinto")
+	show_message("Andar limpo! Um portal se abriu num canto do Labirinto")
 
 
 func on_enemy_killed(e: Node) -> void:

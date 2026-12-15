@@ -98,6 +98,11 @@ func _make_walls() -> void:
 				walls.append(Rect2(origin + Vector2(x * CELL - half, (y + 1) * CELL - half), Vector2(CELL + WALL_T, WALL_T)))
 
 
+## O portal de saída fica no canto oposto ao começo.
+func exit_point() -> Vector2:
+	return center(Vector2i(COLS - 1 - start.x, ROWS - 1 - start.y))
+
+
 func cell_of(p: Vector2) -> Vector2i:
 	var l := (p - origin) / CELL
 	return Vector2i(clampi(int(l.x), 0, COLS - 1), clampi(int(l.y), 0, ROWS - 1))

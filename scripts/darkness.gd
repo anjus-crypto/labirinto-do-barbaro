@@ -23,12 +23,31 @@ uniform float strength = 1.0;
 uniform int light_count = 0;
 uniform vec3 lights[24];
 uniform vec3 night_tint = vec3(0.5, 0.66, 1.0);
+uniform int wall_count = 0;
+uniform vec4 walls[80];
+
+// O segmento do olho até o pixel atravessa alguma parede antes de chegar?
+bool blocked(vec2 a, vec2 b) {
+	vec2 d = b - a;
+	vec2 inv = 1.0 / (d + vec2(step(abs(d.x), 0.0001) * 0.0001, step(abs(d.y), 0.0001) * 0.0001));
+	for (int i = 0; i < 80; i++) {
+		if (i >= wall_count) { break; }
+		vec4 w = walls[i];
+		vec2 t1 = (w.xy - a) * inv;
+		vec2 t2 = (w.zw - a) * inv;
+		float tmin = max(min(t1.x, t2.x), min(t1.y, t2.y));
+		float tmax = min(max(t1.x, t2.x), max(t1.y, t2.y));
+		if (tmax >= max(tmin, 0.0) && tmin > 0.0 && tmin < 0.999) { return true; }
+	}
+	return false;
+}
 
 void fragment() {
 	vec2 p = UV * view_size;
 	vec3 c = texture(screen_tex, SCREEN_UV).rgb;
 	float lum = dot(c, vec3(0.3, 0.59, 0.11));
 	vec3 night = mix(vec3(lum), c, 0.18) * night_tint;
+	bool hidden = wall_count > 0 && blocked(eye_pos, p);
 	float L = 0.0;
 	for (int i = 0; i < 24; i++) {
 		if (i >= light_count) { break; }
@@ -37,6 +56,7 @@ void fragment() {
 	}
 	float V = 1.0 - smoothstep(vision * 0.4, vision, distance(p, eye_pos));
 	float bright = mix(0.25, 0.85, adapt);
+	if (hidden) { V = 0.0; L = 0.0; }
 	vec3 res = mix(night * ambient, night * bright, V);
 	vec3 warm = c * vec3(1.1, 0.92, 0.72) + vec3(0.09, 0.045, 0.0) * L;
 	res = mix(res, warm, L);
@@ -142,6 +162,25 @@ func _process(delta: float) -> void:
 	var max_v := 300.0 if main.mode == "labyrinth" else 440.0
 	vision = lerpf(min_v, max_v, adapt * adapt * (3.0 - 2.0 * adapt))
 
+	# paredes que bloqueiam a visão (só no Labirinto), em coordenadas de tela
+	var wl: Array = []
+	if main.mode == "labyrinth":
+		var eye_w: Vector2 = pp + Vector2(0, -20)
+		var cand: Array = []
+		for r in main.pillars:
+			var sr: Rect2 = Rect2(ct * r.position, r.size * ct.get_scale())
+			if sr.end.x < 0 or sr.end.y < 0 or sr.position.x > vs.x or sr.position.y > vs.y:
+				continue
+			cand.append([r.get_center().distance_squared_to(eye_w), sr])
+		cand.sort_custom(func(a, b): return a[0] < b[0])
+		for i in mini(cand.size(), 80):
+			var sr: Rect2 = cand[i][1].grow(-1.5)
+			wl.append(Vector4(sr.position.x, sr.position.y, sr.end.x, sr.end.y))
+	var wcount := wl.size()
+	while wl.size() < 80:
+		wl.append(Vector4(-9999, -9999, -9998, -9998))
+	mat.set_shader_parameter("wall_count", wcount)
+	mat.set_shader_parameter("walls", PackedVector4Array(wl))
 	mat.set_shader_parameter("view_size", vs)
 	mat.set_shader_parameter("eye_pos", ct * (pp + Vector2(0, -20)))
 	mat.set_shader_parameter("vision", vision)
@@ -164,6 +203,8 @@ func _draw_eyes() -> void:
 	for e in main.get_tree().get_nodes_in_group("enemies"):
 		if e.spawn_t > 0.0:
 			continue
+		if not main.line_clear(pp + Vector2(0, -20), e.global_position):
+			continue   # atrás de uma parede, nem os olhos aparecem
 		var d: float = e.global_position.distance_to(pp + Vector2(0, -20))
 		if d < vision * 0.75:
 			continue
