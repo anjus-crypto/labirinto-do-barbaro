@@ -24,6 +24,7 @@ uniform int light_count = 0;
 uniform vec3 lights[24];
 uniform vec3 night_tint = vec3(0.5, 0.66, 1.0);
 uniform int wall_count = 0;
+uniform vec2 occ_pos = vec2(640.0, 360.0);
 uniform vec4 walls[80];
 
 // O segmento do olho até o pixel atravessa alguma parede antes de chegar?
@@ -33,6 +34,7 @@ bool blocked(vec2 a, vec2 b) {
 	for (int i = 0; i < 80; i++) {
 		if (i >= wall_count) { break; }
 		vec4 w = walls[i];
+		if (b.x >= w.x && b.x <= w.z && b.y >= w.y && b.y <= w.w) { continue; }   // o pixel é a própria parede
 		vec2 t1 = (w.xy - a) * inv;
 		vec2 t2 = (w.zw - a) * inv;
 		float tmin = max(min(t1.x, t2.x), min(t1.y, t2.y));
@@ -47,7 +49,7 @@ void fragment() {
 	vec3 c = texture(screen_tex, SCREEN_UV).rgb;
 	float lum = dot(c, vec3(0.3, 0.59, 0.11));
 	vec3 night = mix(vec3(lum), c, 0.18) * night_tint;
-	bool hidden = wall_count > 0 && blocked(eye_pos, p);
+	bool hidden = wall_count > 0 && blocked(occ_pos, p);
 	float L = 0.0;
 	for (int i = 0; i < 24; i++) {
 		if (i >= light_count) { break; }
@@ -165,7 +167,7 @@ func _process(delta: float) -> void:
 	# paredes que bloqueiam a visão (só no Labirinto), em coordenadas de tela
 	var wl: Array = []
 	if main.mode == "labyrinth":
-		var eye_w: Vector2 = pp + Vector2(0, -20)
+		var eye_w: Vector2 = pp
 		var cand: Array = []
 		for r in main.pillars:
 			var sr: Rect2 = Rect2(ct * r.position, r.size * ct.get_scale())
@@ -179,6 +181,7 @@ func _process(delta: float) -> void:
 	var wcount := wl.size()
 	while wl.size() < 80:
 		wl.append(Vector4(-9999, -9999, -9998, -9998))
+	mat.set_shader_parameter("occ_pos", ct * pp)   # centro do corpo: nunca fica dentro de uma parede
 	mat.set_shader_parameter("wall_count", wcount)
 	mat.set_shader_parameter("walls", PackedVector4Array(wl))
 	mat.set_shader_parameter("view_size", vs)
