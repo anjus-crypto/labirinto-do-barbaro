@@ -85,8 +85,14 @@ func _physics_process(delta: float) -> void:
 	var dir := to / maxf(dist, 0.001)
 	var move := Vector2.ZERO
 
+	# com uma parede no meio, segue pelos corredores em vez de ir reto
+	var blind: bool = main.maze != null and mode == "chase" and not main.line_clear(global_position, player.global_position, radius * 0.8)
+
 	if stun_t > 0.0:
 		stun_t -= delta
+	elif blind:
+		var goal: Vector2 = main.maze.next_point(global_position, player.global_position)
+		move = (goal - global_position).normalized() * speed
 	else:
 		match kind:
 			"rastejante":

@@ -4,6 +4,8 @@ extends Node2D
 const W := preload("res://scripts/world_data.gd")
 const WALL_T := 22.0
 const GAP := 200.0
+const GREAT_WALL := 90.0          # espessura visível da Grande Muralha
+const PRISON := Vector2i(2, 2)    # distrito contaminado
 
 var main: Node
 var solids: Array[Rect2] = []
@@ -39,21 +41,38 @@ func build() -> void:
 	size = map_size()
 	solids.clear()
 	doors.clear()
-	# muros entre distritos, com um portão no meio de cada lado
+	# muros só entre distritos diferentes, com um portão no meio; a prisão não tem passagem
 	for cx in range(1, 3):
 		var x := cx * W.CELL.x
 		for cy in 3:
+			var a := Vector2i(cx - 1, cy)
+			var b := Vector2i(cx, cy)
+			if _district_of(a) == _district_of(b):
+				continue
 			var y0 := cy * W.CELL.y
 			var mid := y0 + W.CELL.y / 2.0
+			if a == PRISON or b == PRISON:
+				_wall(Rect2(x - WALL_T / 2.0, y0, WALL_T, W.CELL.y))
+				continue
 			_wall(Rect2(x - WALL_T / 2.0, y0, WALL_T, mid - GAP / 2.0 - y0))
 			_wall(Rect2(x - WALL_T / 2.0, mid + GAP / 2.0, WALL_T, y0 + W.CELL.y - mid - GAP / 2.0))
 	for cy in range(1, 3):
 		var y := cy * W.CELL.y
 		for cx in 3:
+			var a := Vector2i(cx, cy - 1)
+			var b := Vector2i(cx, cy)
+			if _district_of(a) == _district_of(b):
+				continue
 			var x0 := cx * W.CELL.x
 			var mid := x0 + W.CELL.x / 2.0
+			if a == PRISON or b == PRISON:
+				_wall(Rect2(x0, y - WALL_T / 2.0, W.CELL.x, WALL_T))
+				continue
 			_wall(Rect2(x0, y - WALL_T / 2.0, mid - GAP / 2.0 - x0, WALL_T))
 			_wall(Rect2(mid + GAP / 2.0, y - WALL_T / 2.0, x0 + W.CELL.x - mid - GAP / 2.0, WALL_T))
+	# o único portão da prisão, pelo Bairro dos Clãs
+	var prison_gate := Vector2(PRISON.x * W.CELL.x, PRISON.y * W.CELL.y + W.CELL.y / 2.0)
+	doors.append({"pos": prison_gate + Vector2(-40, 0), "building": {"name": "Portão da Prisão", "action": "prison"}})
 	for b in W.BUILDINGS:
 		if b["id"] == "cemiterio":
 			continue
@@ -82,9 +101,12 @@ func _wall(r: Rect2) -> void:
 
 
 func district_at(pos: Vector2) -> Dictionary:
-	var c := Vector2i(clampi(int(pos.x / W.CELL.x), 0, 2), clampi(int(pos.y / W.CELL.y), 0, 2))
+	return _district_of(Vector2i(clampi(int(pos.x / W.CELL.x), 0, 2), clampi(int(pos.y / W.CELL.y), 0, 2)))
+
+
+func _district_of(c: Vector2i) -> Dictionary:
 	for d in W.DISTRICTS:
-		if d["cell"] == c:
+		if d["cells"].has(c):
 			return d
 	return W.DISTRICTS[4]
 
@@ -177,10 +199,12 @@ const STYLE := {
 	"enclave_fada": ["telhado_madeira", "fachada_tabua", ""],
 	"enclave_anao": ["telhado_ardosia", "fachada_pedra_escura", ""],
 	"enclave_draconico": ["telhado_escuro", "fachada_pedra", "estandarte"],
+	"cadeia": ["telhado_ardosia", "fachada_pedra_escura", ""],
+	"celas": ["telhado_escuro", "fachada_pedra_escura", ""],
 }
 const GROUND := {
-	"d1": "lajota", "d2": "lajota_clara", "d3": "terra", "d7": "terra_escura", "praca": "lajota",
-	"d4": "terra", "d6": "grama", "d5": "grama", "sul": "grama_escura",
+	"d1": "lajota", "d2": "lajota_clara", "d3": "terra", "d4": "terra_escura", "praca": "lajota",
+	"d5": "grama", "d6": "grama_escura",
 }
 const BARRELS := ["forja", "armeiro", "taverna", "mercado_negro", "boticario", "guilda"]
 
@@ -190,11 +214,13 @@ func _draw() -> void:
 	var night := is_night()
 	# chão de cada distrito
 	for d in W.DISTRICTS:
-		var o := cell_origin(d["cell"])
-		tile(GROUND.get(d["id"], "terra"), Rect2(o, W.CELL), Color.WHITE.lerp(d["color"] * 3.0, 0.12))
-	# ruas de pedra ligando os portões
+		for cell in d["cells"]:
+			tile(GROUND.get(d["id"], "terra"), Rect2(cell_origin(cell), W.CELL), Color.WHITE.lerp(d["color"] * 3.0, 0.12))
+	# ruas de pedra ligando os portões (nenhuma entra no distrito contaminado)
 	for cx in 3:
 		for cy in 3:
+			if Vector2i(cx, cy) == PRISON:
+				continue
 			var o := cell_origin(Vector2i(cx, cy))
 			var c := o + W.CELL / 2.0
 			var h_road := Rect2(o.x, c.y - 40, W.CELL.x, 80)
@@ -237,7 +263,61 @@ func _draw() -> void:
 		if b["action"] != "":
 			_draw_sign(b, font)
 			_draw_lantern(b)
+	_draw_prison_gate(font)
+	_draw_great_wall()
 	# não há placas de distrito: para se localizar, pergunte ou leia o Guia das Ruas
+
+
+## A Grande Muralha em volta de toda a cidade, com torres.
+func _draw_great_wall() -> void:
+	var t := GREAT_WALL
+	var bands := [Rect2(-t, -t, size.x + t * 2.0, t), Rect2(-t, size.y, size.x + t * 2.0, t),
+		Rect2(-t, 0, t, size.y), Rect2(size.x, 0, t, size.y)]
+	for r in bands:
+		tile("muro", r, Color(0.85, 0.82, 0.8))
+		draw_rect(r, Color(0.08, 0.06, 0.06), false, 3.0)
+	# passarela e ameias na borda de dentro
+	var inner := Rect2(Vector2.ZERO, size)
+	tile("muro_topo", Rect2(-18, -18, size.x + 36, 18))
+	tile("muro_topo", Rect2(-18, size.y, size.x + 36, 18))
+	tile("muro_topo", Rect2(-18, 0, 18, size.y))
+	tile("muro_topo", Rect2(size.x, 0, 18, size.y))
+	draw_rect(inner, Color(0.08, 0.06, 0.06), false, 4.0)
+	var x := 0.0
+	while x <= size.x:
+		for y in [-30.0, size.y + 18.0]:
+			draw_rect(Rect2(x - 8, y, 16, 14), Color(0.5, 0.48, 0.45))
+			draw_rect(Rect2(x - 8, y, 16, 14), Color(0.1, 0.08, 0.08), false, 1.5)
+		x += 40.0
+	for cx in 4:
+		for cy in 4:
+			if cx in [1, 2] and cy in [1, 2]:
+				continue
+			var c := Vector2(clampf(cx * W.CELL.x, -20.0, size.x + 20.0), clampf(cy * W.CELL.y, -20.0, size.y + 20.0))
+			tile_poly("muro_topo", circle_pts(c, 58.0, 24))
+			draw_arc(c, 58.0, 0, TAU, 24, Color(0.08, 0.06, 0.06), 4.0)
+			draw_arc(c, 40.0, 0, TAU, 24, Color(0.3, 0.28, 0.27), 3.0)
+
+
+## Portão de ferro da prisão e o aviso de contaminação.
+func _draw_prison_gate(font: Font) -> void:
+	var g := Vector2(PRISON.x * W.CELL.x, PRISON.y * W.CELL.y + W.CELL.y / 2.0)
+	var r := Rect2(g.x - 16, g.y - 80, 32, 160)
+	draw_rect(r, Color(0.12, 0.1, 0.12))
+	var y := r.position.y + 8.0
+	while y < r.end.y:
+		draw_line(Vector2(r.position.x, y), Vector2(r.end.x, y), Color(0.5, 0.45, 0.4), 4.0)
+		y += 18.0
+	draw_rect(r, Color(0.55, 0.3, 0.6), false, 3.0)
+	draw_string_outline(font, Vector2(g.x - 150, g.y - 92), "PRISÃO - ÁREA CONTAMINADA", HORIZONTAL_ALIGNMENT_CENTER, 300, 14, 4, Color.BLACK)
+	draw_string(font, Vector2(g.x - 150, g.y - 92), "PRISÃO - ÁREA CONTAMINADA", HORIZONTAL_ALIGNMENT_CENTER, 300, 14, Color(0.85, 0.65, 0.95))
+	# névoa roxa sobre o distrito
+	var o := cell_origin(PRISON)
+	var rr := RandomNumberGenerator.new()
+	rr.seed = 6
+	for i in 22:
+		var p := o + Vector2(rr.randf_range(80, W.CELL.x - 80), rr.randf_range(80, W.CELL.y - 80))
+		draw_circle(p, rr.randf_range(40, 90), Color(0.45, 0.15, 0.55, 0.10))
 
 
 func _building_of(r: Rect2) -> Dictionary:
@@ -436,14 +516,15 @@ func _draw_scenery() -> void:
 	rr.seed = 17
 	for d in W.DISTRICTS:
 		var ground: String = GROUND.get(d["id"], "")
-		if not ground.begins_with("grama") and d["id"] != "d4":
+		if not ground.begins_with("grama"):
 			continue
-		var o := cell_origin(d["cell"])
-		for i in 14:
-			var p := o + Vector2(rr.randf_range(40, W.CELL.x - 40), rr.randf_range(60, W.CELL.y - 20))
-			if _blocked_for_scenery(p):
-				continue
-			prop("arvore", p, rr.randf_range(0.9, 1.25))
+		for cell in d["cells"]:
+			var o := cell_origin(cell)
+			for i in 14:
+				var p := o + Vector2(rr.randf_range(40, W.CELL.x - 40), rr.randf_range(60, W.CELL.y - 20))
+				if _blocked_for_scenery(p):
+					continue
+				prop("arvore", p, rr.randf_range(0.9, 1.25))
 
 
 func _blocked_for_scenery(p: Vector2) -> bool:

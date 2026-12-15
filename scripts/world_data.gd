@@ -300,36 +300,32 @@ const AWAKEN := {
 }
 
 # ---------------------------------------------------------------- cidade
-## A cidade de Velgard é dividida em distritos numerados, com o Portal do Labirinto no centro.
-## Grade 3x3, cada célula tem CELL de tamanho.
+## A cidade de Velgard é cercada por uma grande muralha e dividida em 6 distritos,
+## com a Praça do Portal no centro. Grade 3x3; um distrito pode ocupar duas células.
 
 const CELL := Vector2(900, 620)
 
 const DISTRICTS := [
-	{"id": "d1", "name": "1º Distrito - Coroa", "cell": Vector2i(0, 0), "color": Color(0.32, 0.27, 0.38),
-		"desc": "Palácio, nobres, a Torre Arcana dos magos e a sede do Ministério da Ordem (os caçadores de espíritos)."},
-	{"id": "d2", "name": "2º Distrito - Templos", "cell": Vector2i(1, 0), "color": Color(0.36, 0.34, 0.3),
+	{"id": "d1", "name": "1º Distrito - Coroa", "cells": [Vector2i(0, 0)], "color": Color(0.32, 0.27, 0.38),
+		"desc": "Palácio Real, os nobres, a Torre Arcana dos magos e a sede do Ministério da Ordem (os caçadores de espíritos)."},
+	{"id": "d2", "name": "2º Distrito - Templos", "cells": [Vector2i(1, 0)], "color": Color(0.36, 0.34, 0.3),
 		"desc": "Templo da Aurora, Capela do Esquecimento (apagar essências) e a Biblioteca de Velgard."},
-	{"id": "d3", "name": "3º Distrito - Mercado", "cell": Vector2i(2, 0), "color": Color(0.38, 0.3, 0.24),
-		"desc": "Boticário, forja e armeiro."},
-	{"id": "d7", "name": "7º Distrito - Bairro Baixo", "cell": Vector2i(0, 1), "color": Color(0.22, 0.22, 0.22),
-		"desc": "Becos, mercado negro e o porão onde os mascarados se reúnem."},
-	{"id": "praca", "name": "Praça do Portal", "cell": Vector2i(1, 1), "color": Color(0.3, 0.3, 0.34),
+	{"id": "d3", "name": "3º Distrito - Mercado e Exploradores", "cells": [Vector2i(2, 0), Vector2i(2, 1)], "color": Color(0.38, 0.3, 0.24),
+		"desc": "Boticário, forja, armeiro, a Guilda dos Exploradores e o Campo de Treino."},
+	{"id": "d4", "name": "4º Distrito - Bairro Baixo", "cells": [Vector2i(0, 1), Vector2i(0, 2)], "color": Color(0.24, 0.23, 0.22),
+		"desc": "Taverna Caneco Quebrado, hospedaria, cemitério, becos, mercado negro e o porão onde os mascarados se reúnem."},
+	{"id": "praca", "name": "Praça do Portal", "cells": [Vector2i(1, 1)], "color": Color(0.3, 0.3, 0.34),
 		"desc": "O Portal do Labirinto. Exploradores entram por aqui."},
-	{"id": "d4", "name": "4º Distrito - Exploradores", "cell": Vector2i(2, 1), "color": Color(0.27, 0.33, 0.27),
-		"desc": "Guilda dos Exploradores e o Campo de Treino (combate simulado)."},
-	{"id": "d6", "name": "6º Distrito - Residências", "cell": Vector2i(0, 2), "color": Color(0.33, 0.29, 0.26),
-		"desc": "Casas, a taverna Caneco Quebrado e a hospedaria."},
-	{"id": "d5", "name": "5º Distrito - Bairro dos Clãs", "cell": Vector2i(1, 2), "color": Color(0.27, 0.3, 0.3),
+	{"id": "d5", "name": "5º Distrito - Bairro dos Clãs", "cells": [Vector2i(1, 2)], "color": Color(0.27, 0.3, 0.3),
 		"desc": "Onde vivem os clãs: bárbaros, homens-fera, fadas, anões e dracônicos."},
-	{"id": "sul", "name": "Portão Sul e Cemitério", "cell": Vector2i(2, 2), "color": Color(0.24, 0.27, 0.24),
-		"desc": "O cemitério da cidade e o portão sul, fechado desde a última guerra."},
+	{"id": "d6", "name": "6º Distrito - Contaminado (Prisão)", "cells": [Vector2i(2, 2)], "color": Color(0.27, 0.22, 0.3),
+		"desc": "A parte contaminada pela maldição. Hoje é a prisão da cidade, isolada por muros sem passagem."},
 ]
 
 ## Prédios: célula, retângulo local (dentro da célula), ação ao interagir.
 const BUILDINGS := [
 	{"id": "ministerio", "name": "Ministério da Ordem", "cell": Vector2i(0, 0), "rect": Rect2(120, 120, 300, 200), "action": "ministry", "color": Color(0.35, 0.35, 0.42)},
-	{"id": "palacio", "name": "Palácio", "cell": Vector2i(0, 0), "rect": Rect2(500, 90, 300, 230), "action": "", "color": Color(0.5, 0.42, 0.3)},
+	{"id": "palacio", "name": "Palácio Real", "cell": Vector2i(0, 0), "rect": Rect2(500, 90, 300, 230), "action": "palace","color": Color(0.5, 0.42, 0.3)},
 	{"id": "torre", "name": "Torre Arcana", "cell": Vector2i(0, 0), "rect": Rect2(580, 410, 210, 150), "action": "tower", "color": Color(0.3, 0.25, 0.45)},
 	{"id": "templo", "name": "Templo da Aurora", "cell": Vector2i(1, 0), "rect": Rect2(120, 110, 280, 220), "action": "temple", "color": Color(0.7, 0.66, 0.55)},
 	{"id": "capela", "name": "Capela do Esquecimento", "cell": Vector2i(1, 0), "rect": Rect2(540, 140, 220, 180), "action": "chapel", "color": Color(0.45, 0.4, 0.5)},
@@ -348,8 +344,9 @@ const BUILDINGS := [
 	{"id": "enclave_fada", "name": "Bosque das Fadas", "cell": Vector2i(1, 2), "rect": Rect2(610, 80, 230, 150), "action": "home_fada", "color": Color(0.25, 0.45, 0.3)},
 	{"id": "enclave_anao", "name": "Salão de Pedra", "cell": Vector2i(1, 2), "rect": Rect2(330, 430, 240, 140), "action": "home_anao", "color": Color(0.4, 0.38, 0.36)},
 	{"id": "enclave_draconico", "name": "Ninho Dracônico", "cell": Vector2i(1, 2), "rect": Rect2(610, 400, 230, 150), "action": "home_draconico", "color": Color(0.3, 0.38, 0.35)},
-	{"id": "cemiterio", "name": "Cemitério", "cell": Vector2i(2, 2), "rect": Rect2(120, 120, 340, 260), "action": "", "color": Color(0.22, 0.25, 0.22)},
-	{"id": "portao_sul", "name": "Portão Sul (fechado)", "cell": Vector2i(2, 2), "rect": Rect2(560, 470, 240, 110), "action": "", "color": Color(0.35, 0.33, 0.3)},
+	{"id": "cemiterio", "name": "Cemitério", "cell": Vector2i(0, 2), "rect": Rect2(80, 380, 330, 220), "action": "", "color": Color(0.22, 0.25, 0.22)},
+	{"id": "cadeia", "name": "Cadeia Velha", "cell": Vector2i(2, 2), "rect": Rect2(180, 130, 320, 210), "action": "", "color": Color(0.3, 0.28, 0.32)},
+	{"id": "celas", "name": "Celas", "cell": Vector2i(2, 2), "rect": Rect2(560, 360, 260, 160), "action": "", "color": Color(0.3, 0.28, 0.32)},
 ]
 
 # ---------------------------------------------------------------- NPCs
@@ -392,8 +389,14 @@ const NPCS := {
 		"personality": "serena, enigmática, fala com os espíritos", "knows": "pactos elementais, a floresta, o passado das fadas", "fixed": ""},
 	"szarvek": {"name": "Ancião Szarvek", "race": "draconico", "role": "ancião do Ninho Dracônico", "cell": Vector2i(1, 2), "pos": Vector2(725, 585),
 		"personality": "lento, solene, testa a força de quem fala com ele", "knows": "runas, a Fala do Dragão, o Coração do Dragão", "fixed": ""},
-	"mott": {"name": "Velho Mott", "race": "humano", "role": "coveiro", "cell": Vector2i(2, 2), "pos": Vector2(520, 250),
+	"mott": {"name": "Velho Mott", "race": "humano", "role": "coveiro", "cell": Vector2i(0, 2), "pos": Vector2(460, 540),
 		"personality": "mórbido, bem-humorado, já enterrou muita gente", "knows": "mortos do Labirinto, espíritos malignos executados", "fixed": ""},
+	"ilse": {"name": "Princesa Ilse", "race": "humano", "role": "princesa de Velgard", "cell": Vector2i(0, 0), "pos": Vector2(650, 365),
+		"personality": "curiosa, entediada da corte, sonha em ver o que há fora dos muros mas acredita na maldição", "knows": "a família real, festas da corte, histórias proibidas que ouviu pelas portas", "fixed": ""},
+	"morvane": {"name": "Duquesa Morvane", "race": "humano", "role": "duquesa da corte", "cell": Vector2i(0, 0), "pos": Vector2(160, 450),
+		"personality": "elegante, calculista, fala pouco e observa muito", "knows": "nobres, intrigas, quem manda de verdade", "fixed": ""},
+	"edric": {"name": "Barão Edric", "race": "humano", "role": "barão que financia expedições", "cell": Vector2i(0, 0), "pos": Vector2(330, 540),
+		"personality": "falastrão, ganancioso, trata explorador como mercadoria", "knows": "preço das pedras mágicas, impostos, o Palácio", "fixed": ""},
 }
 
 ## NPCs que podem receber um segredo aleatório em cada partida.
@@ -437,7 +440,7 @@ const PARTY_MAX := 2
 ## Não existe mapa nem tela de status: tudo o que você quer saber está nos livros ou na boca das pessoas.
 
 const BOOKS := [
-	{"id": "ruas", "title": "Guia das Ruas de Velgard", "text": "Velgard é dividida em distritos cercados por muros, com portões no meio de cada muro. No centro fica a Praça do Portal.\n\nAo NORTE da Praça: o 2º Distrito, dos Templos (Templo da Aurora, Capela do Esquecimento e esta Biblioteca).\nA NOROESTE: o 1º Distrito, a Coroa (Palácio, Ministério da Ordem e Torre Arcana).\nA NORDESTE: o 3º Distrito, o Mercado (Boticário, Forja e Armeiro).\nA OESTE: o 7º Distrito, o Bairro Baixo (Mercado Negro e um porão sem nome).\nA LESTE: o 4º Distrito, dos Exploradores (Guilda e Campo de Treino).\nA SUDOESTE: o 6º Distrito, das Residências (Taverna Caneco Quebrado e Hospedaria).\nAo SUL: o 5º Distrito, o Bairro dos Clãs (o lar de bárbaros, homens-fera, fadas, anões e dracônicos).\nA SUDESTE: o Cemitério e o Portão Sul, fechado desde a guerra."},
+	{"id": "ruas", "title": "Guia das Ruas de Velgard", "text": "Velgard é cercada pela Grande Muralha e dividida em seis distritos. No centro fica a Praça do Portal.\n\nA NOROESTE: o 1º Distrito, a Coroa (Palácio Real, Ministério da Ordem e Torre Arcana).\nAo NORTE: o 2º Distrito, dos Templos (Templo da Aurora, Capela do Esquecimento e esta Biblioteca).\nA NORDESTE e a LESTE: o 3º Distrito, Mercado e Exploradores (Boticário, Forja, Armeiro, Guilda e Campo de Treino).\nA OESTE e a SUDOESTE: o 4º Distrito, o Bairro Baixo (Mercado Negro, um porão sem nome, Taverna Caneco Quebrado, Hospedaria e o cemitério).\nAo SUL: o 5º Distrito, o Bairro dos Clãs (o lar de bárbaros, homens-fera, fadas, anões e dracônicos).\nA SUDESTE: o 6º Distrito, contaminado pela maldição. Virou a prisão. A única entrada é um portão pelo Bairro dos Clãs.\n\nFora da Muralha, dizem, não há nada além da maldição da bruxa."},
 	{"id": "portal", "title": "Tratado sobre o Portal", "text": "O Portal do Labirinto abre a cada trinta horas e fica aberto por duas. Os sinos da cidade tocam quando ele se abre. O guarda do Portal sabe sempre quando será a próxima abertura.\n\nLá dentro, o tempo da cidade não corre: não importa quantos dias o explorador passe no Labirinto, ele volta à praça na mesma hora em que entrou, e o Portal se fecha atrás dele.\n\nUm dia em Velgard tem vinte e quatro horas. Quem perde a abertura espera a próxima, de preferência dormindo na Hospedaria."},
 	{"id": "bestiario", "title": "Bestiário do Labirinto", "text": "RASTEJANTES: fracos, mas vêm em bando.\nARQUEIROS ESQUELETO: atiram de longe. Aparecem a partir do segundo andar.\nBRUTAMONTES: lentos, golpe pesado. Não fique parado na frente deles.\nGUARDIÕES: a cada três andares o Labirinto abre uma FENDA, e um Guardião espera lá dentro. Quando ele brilha, vai investir: saia do caminho.\n\nDerrotar um Guardião desperta no corpo um poder próprio da sua raça."},
 	{"id": "essencias", "title": "Tratado das Essências", "text": "Monstros às vezes deixam essências. Absorvê-las dá força e poderes ao corpo.\n\nO corpo só aguenta um certo número delas, e esse limite cresce conforme a alma fica mais forte, de tanto lutar. Para trocar uma essência é preciso apagá-la na Capela do Esquecimento, e o preço dobra a cada vez.\n\nEssências raras chamam atenção: quem fica forte rápido demais vira assunto na cidade.\n\nMagos e clérigos NÃO conseguem absorver essências. A magia e a fé rejeitam."},
@@ -451,15 +454,15 @@ const BOOKS := [
 # ---------------------------------------------------------------- guia "Como jogar"
 
 const GUIDE := [
-	{"title": "1. A HISTÓRIA", "text": "Você jogou \"Abismo Eterno\" por anos. Uma noite, ao vencer o chefe final, apagou... e acordou DENTRO do jogo, no corpo de outra pessoa.\n\nNeste mundo, quem vem de fora é chamado de ESPÍRITO MALIGNO. Se descobrirem, o Ministério da Ordem te leva para a guilhotina.\n\nSeu objetivo: fingir ser o dono do corpo, ficar forte e descer o mais fundo possível no Labirinto.\n\nMORTE PERMANENTE: se morrer, essa história acabou de vez. Só resta começar uma partida nova do zero."},
+	{"title": "1. A HISTÓRIA", "text": "Você jogou \"Abismo Eterno\" por anos. Uma noite, ao vencer o chefe final, apagou... e acordou DENTRO do jogo, no corpo de outra pessoa.\n\nNeste mundo, quem vem de fora é chamado de ESPÍRITO MALIGNO. Se descobrirem, o Ministério da Ordem te leva para a guilhotina.\n\nSeu objetivo: fingir ser o dono do corpo, ficar forte e zerar o jogo. O DÉCIMO ANDAR é o último... pelo menos é o que você lembra.\n\nMORTE PERMANENTE: se morrer, essa história acabou de vez. Só resta começar uma partida nova do zero."},
 	{"title": "2. VOCÊ NÃO É UM JOGADOR AQUI", "text": "Não existe mapa, tela de status, barra de suspeita nem números de nível. Você é só uma pessoa neste mundo.\n\nQuer saber onde fica algo? PERGUNTE às pessoas ou leia na BIBLIOTECA.\nQuer lembrar do que ouviu? Compre um LIVRO EM BRANCO e anote (tecla N).\nQuer saber se desconfiam de você? Repare em como as pessoas te olham.\n\nNo começo, pergunte a alguém onde fica a Biblioteca."},
-	{"title": "3. COMO É UMA PARTIDA", "text": "1) Configuração: dificuldade (até Praticamente Impossível) e IA dos NPCs.\n2) Raça: em que corpo você acordou.\n3) Despertar: descubra seu próprio nome sem levantar suspeitas.\n4) Cidade de Velgard: converse, leia, anote, compre, treine, faça amigos.\n5) Portal do Labirinto: abre só de tempos em tempos. Os sinos avisam.\n6) Labirinto: lute andar por andar. A cada 3 andares, uma FENDA com um Guardião.\n7) Acampamento: depois de cada andar, desça mais ou volte para a cidade."},
+	{"title": "3. COMO É UMA PARTIDA", "text": "1) Configuração: dificuldade (até Praticamente Impossível) e IA dos NPCs.\n2) Raça: em que corpo você acordou.\n3) Despertar: descubra seu próprio nome sem levantar suspeitas.\n4) Cidade de Velgard: converse, leia, anote, compre, treine, faça amigos.\n5) Portal do Labirinto: abre só de tempos em tempos. Os sinos avisam.\n6) Labirinto: corredores e becos. A saída abre no coração do Labirinto quando os monstros caem. A cada 3 andares (e no décimo), uma FENDA com um Guardião. Do 3º andar em diante há ARMADILHAS. Há outros exploradores perdidos lá dentro.\n7) Acampamento: depois de cada andar, desça mais ou volte para a cidade.\n\nSua REPUTAÇÃO cresce com o que você faz, e há portas que só abrem para quem tem nome."},
 	{"title": "4. O TEMPO E O PORTAL", "text": "Um dia em Velgard dura 24 minutos de verdade (1 minuto = 1 hora do jogo). À noite a cidade fica escura: as lanternas das portas iluminam a rua, e longe delas seus olhos precisam se acostumar.\n\nNO ESCURO (noite e Labirinto): no começo você quase não enxerga. Aos poucos os olhos se acostumam e você vê em volta, sem cores, num tom azulado. Tochas e lanternas mostram tudo, mas ofuscam: ao sair da luz, leva um tempo para enxergar de novo. Anões se acostumam mais rápido; humanos, mais devagar.\n\nO Portal abre a cada 30 minutos de verdade e fica aberto um pouco (2 horas do jogo). Os sinos tocam quando ele abre. O guarda do Portal sabe quando será a próxima abertura.\n\nLá dentro o tempo da cidade NÃO passa: você volta na mesma hora em que entrou, e o Portal se fecha atrás de você.\n\nPerdeu a abertura? Durma na Hospedaria até ela."},
 	{"title": "5. CONTROLES", "text": "WASD ou setas: andar\nMouse: mirar\nClique esquerdo (ou J): atacar\nEspaço / Shift / clique direito: esquivar\nQ: habilidade 1  ·  E: habilidade 2 (barra cheia)\nF: Memória do Jogador (só no Labirinto)\n\nNa cidade:\nE: conversar / entrar em prédios\nN: abrir seu caderno (se tiver um)\nESC: pausa (no treino: sair)\nTeclas 1 a 9: opções nos menus\nH: este guia"},
 	{"title": "6. A SUSPEITA", "text": "Não há barra: você percebe pelos olhares, cochichos e pelo que as pessoas dizem. Tecla de pausa (ESC) mostra como você se sente.\n\nA desconfiança SOBE quando você: erra o próprio nome, fala palavras do nosso mundo (celular, internet, jogo...), pergunta coisas que todo mundo sabe, usa a Memória, absorve essências raras ou fica forte rápido demais.\n\nDESCE com doações no Templo, bebendo na Taverna ou descansando com seu povo.\n\nSe passar do limite, os CAÇADORES aparecem."},
 	{"title": "7. CONVERSANDO E RECRUTANDO", "text": "Chegue perto de alguém, aperte E e DIGITE o que quiser. Cada pessoa tem personalidade e memória. Você só sabe o nome de alguém depois de falar com ela.\n\nPergunte onde ficam os lugares, quando o Portal abre, boatos...\nCom o caderno, o botão \"Anotar\" guarda a última fala.\n\nGRUPO: amigos que confiam em você aceitam descer ao Labirinto (\"vem comigo para o Labirinto?\"). A Guilda aluga mercenários. Máximo de 2. Quem morre lá dentro não volta.\n\nSEGREDOS: há espíritos malignos escondidos e caçadores disfarçados."},
 	{"title": "8. RAÇAS E PROFISSÕES", "text": "BÁRBARO: muita vida, Grito e Fúria. Marcas tribais.\nHOMEM-FERA: rápido, invoca ou incorpora o espírito-fera.\nFADA: flechas de longe, espírito e explosão elemental.\nANÃO: martelo pesado, Golpe Sísmico, Bênção das Armas.\nDRACÔNICO: lança, Fala do Dragão, Sopro. Coração do Dragão.\n\nHUMANO: começa sem profissão (Chute e Segundo Fôlego). Dentro do jogo pode virar Guerreiro, Mago ou Clérigo. Descubra onde cada uma é ensinada. Magos e clérigos não absorvem essências."},
-	{"title": "9. ESSÊNCIAS E MAESTRIA", "text": "Monstros às vezes deixam ESSÊNCIAS. Elas dão força e poderes. O corpo aguenta poucas no começo, e mais conforme sua alma fica forte.\nPara trocar, apague uma na Capela do Esquecimento.\n\nMAESTRIA: o quanto você domina a arma. O treino simulado ensina até a METADE. O resto, só lutando de verdade dentro do Portal. A pausa (ESC) mostra como estão seus golpes.\n\nPEDRAS MÁGICAS são o dinheiro."},
+	{"title": "9. ESSÊNCIAS E MAESTRIA", "text": "Monstros às vezes deixam ESSÊNCIAS. Elas dão força e poderes. O corpo aguenta poucas no começo, e mais conforme sua alma fica forte.\nPara trocar, apague uma na Capela do Esquecimento.\n\nMAESTRIA: o quanto você domina a arma. O treino simulado ensina até a METADE. O resto, só lutando de verdade dentro do Portal. A pausa (ESC) mostra como estão seus golpes.\n\nPEDRAS MÁGICAS são o dinheiro.\n\nEvoluir deixa o corpo mais forte, mas NÃO cura."},
 	{"title": "10. DICAS PARA SOBREVIVER", "text": "• No despertar, investigue 3 pistas antes de responder seu nome.\n• Primeira coisa na cidade: pergunte onde fica a Biblioteca. Compre o livro em branco.\n• Pergunte ao guarda do Portal quando ele abre.\n• Use a esquiva.\n• Não fale do seu mundo perto de estranhos.\n• Leve companheiros, mas lembre: quem morre não volta.\n• Volte para a cidade com a vida baixa. Não existe segunda chance."},
 ]
 
@@ -467,7 +470,7 @@ const GUIDE := [
 const TIPS := {
 	"cidade": ["BEM-VINDO A VELGARD", "Ande com WASD. Chegue perto de uma pessoa ou de uma porta e aperte E.\n\nAqui não existe mapa: você é só mais uma pessoa da cidade.\nPergunte às pessoas onde ficam as coisas, ou procure a BIBLIOTECA: lá há livros sobre a cidade, o Portal e muito mais, e você pode comprar um livro em branco para anotar (tecla N).\n\nO Portal do Labirinto não fica aberto o tempo todo. Os sinos avisam quando ele abre.\n\nH abre o guia completo a qualquer momento."],
 	"conversa": ["COMO CONVERSAR", "Digite o que quiser e aperte ENTER. A pessoa responde de acordo com a personalidade dela e lembra do que vocês falaram.\n\nPergunte onde ficam os lugares, quando o Portal abre, boatos... Se tiver um caderno, \"Anotar\" guarda a última fala.\nAmigos podem descer com você ao Labirinto, se confiarem em você.\n\nCuidado: palavras do nosso mundo ou perguntas que todo mundo sabe responder deixam as pessoas desconfiadas.\n\nESC fecha a conversa."],
-	"treino": ["COMBATE SIMULADO", "Aqui você não morre e os monstros batem mais fraco. Não há pedras nem essências.\n\nCada golpe certo melhora sua MAESTRIA, mas o treino só ensina até a metade. O resto só vem do Labirinto.\n\nClique para atacar, Espaço para esquivar, Q e E para as habilidades.\nAperte ESC para sair do treino."],
+	"treino": ["COMBATE SIMULADO", "Aqui você não morre e os monstros batem mais fraco. Não há pedras nem essências.\n\nA pedra ao norte tem uma runa... escrita na língua do SEU mundo. Ninguém daqui consegue ler. Cuidado para não verem você lendo.\n\nCada golpe certo melhora sua MAESTRIA, mas o treino só ensina até a metade. O resto só vem do Labirinto.\n\nClique para atacar, Espaço para esquivar, Q e E para as habilidades.\nAperte ESC para sair do treino."],
 	"labirinto": ["O LABIRINTO", "Derrote todas as ondas de monstros. Quando o andar estiver limpo, um PORTAL aparece no centro: entre nele para acampar.\n\nAqui é ESCURO. Espere alguns segundos: os olhos se acostumam e você passa a ver em volta, em tons azulados. Tochas mostram tudo, mas a luz forte desfaz a adaptação. Olhos brilhando no escuro são monstros.\n\nAqui dentro o tempo da cidade não passa.\n\nSuas habilidades:\n%s\n\nF usa a Memória do Jogador: revela um segredo do andar, mas é coisa que só um espírito maligno saberia."],
 	"suspeita": ["CUIDADO", "Você ouve cochichos quando passa. As pessoas começaram a desconfiar de você.\n\nSe continuar assim, os caçadores do Ministério virão te buscar.\n\nDizem que doações no Templo, uma noite de bebida na Taverna ou um descanso com o seu povo fazem as línguas sossegarem."],
 	"guardiao": ["FENDA!", "Um GUARDIÃO apareceu. Ele é muito mais forte que os outros monstros: fica longe quando ele brilhar e esquive das investidas.\n\nUsar a Memória (F) revela o ponto fraco dele, mas é conhecimento proibido.\n\nDerrotá-lo te dá um poder especial da sua raça."],

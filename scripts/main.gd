@@ -22,9 +22,12 @@ const AllyScript := preload("res://scripts/ally.gd")
 const DarknessScript := preload("res://scripts/darkness.gd")
 const TouchScript := preload("res://scripts/touch.gd")
 const UpdaterScript := preload("res://scripts/updater.gd")
+const MazeScript := preload("res://scripts/maze.gd")
+const StoryScript := preload("res://scripts/story.gd")
 
-const ROOM_W := 1800.0
-const ROOM_H := 1100.0
+var maze: RefCounted = null     # só existe dentro do Labirinto
+var story: RefCounted = StoryScript.new()
+
 const TRAIN_W := 1300.0
 const TRAIN_H := 860.0
 const WALL := 48.0
@@ -157,6 +160,7 @@ var demo_memory_used := false
 
 func _ready() -> void:
 	rng.randomize()
+	story.main = self
 	_load_settings()
 	_load_best()
 	var args := OS.get_cmdline_user_args()
@@ -419,7 +423,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				open_notebook()
 			elif key_down and key.keycode == KEY_H:
 				open_guide("playing")
-			elif event.is_action_pressed("interact") and mode == "city" and not hunted:
+			elif event.is_action_pressed("interact") and mode in ["city", "labyrinth"] and (mode == "labyrinth" or not hunted):
 				_interact()
 		"paused":
 			if key_down and key.keycode == KEY_H:
@@ -830,6 +834,8 @@ func _new_game(race_id: String) -> void:
 	notebook_text = ""
 	party = []
 	dead_npcs = {}
+	story = StoryScript.new()
+	story.main = self
 	_assign_secrets()
 
 
@@ -1040,6 +1046,7 @@ func _clear_world() -> void:
 		if c is StaticBody2D:
 			c.queue_free()
 	pillars.clear()
+	maze = null
 	boss = null
 	chest = null
 	interact_target = null
@@ -1079,7 +1086,7 @@ func _enter_city(pos := Vector2.ZERO) -> void:
 	city.visible = true
 	city.build()
 	arena = Rect2(Vector2.ZERO, city.size)
-	_set_camera_limits(arena)
+	_set_camera_limits(arena.grow(city.GREAT_WALL))
 	if pos == Vector2.ZERO:
 		pos = city.gate_pos + Vector2(0, 130)
 	_place_player(pos)
@@ -1123,6 +1130,7 @@ func _enter_training() -> void:
 	_set_camera_limits(Rect2(0, 0, TRAIN_W, TRAIN_H))
 	_place_player(Vector2(TRAIN_W, TRAIN_H) / 2.0)
 	floor_seed = 99
+	story.reset_rune()
 	train_timer = 1.0
 	queue_redraw()
 	state = "playing"
@@ -1153,49 +1161,37 @@ func _make_room_walls(w: float, h: float) -> void:
 
 
 func is_boss_floor() -> bool:
-	return floor_num % BOSS_EVERY == 0
+	return floor_num % BOSS_EVERY == 0 or floor_num == StoryScript.FINAL_FLOOR
 
 
 func _build_floor() -> void:
 	_clear_world()
 	floor_seed = rng.randi()
-	arena = Rect2(WALL, WALL, ROOM_W - WALL * 2.0, ROOM_H - WALL * 2.0)
-	_make_room_walls(ROOM_W, ROOM_H)
-	_set_camera_limits(Rect2(0, 0, ROOM_W, ROOM_H))
+	var full := MazeScript.size() + Vector2(WALL, WALL) * 2.0
+	arena = Rect2(Vector2(WALL, WALL), MazeScript.size())
+	_make_room_walls(full.x, full.y)
+	_set_camera_limits(Rect2(Vector2.ZERO, full))
 
-	var center := Vector2(ROOM_W, ROOM_H) / 2.0
-	var count := rng.randi_range(3, 7)
-	var tries := 0
-	while pillars.size() < count and tries < 200:
-		tries += 1
-		var sz := Vector2(rng.randf_range(60, 150), rng.randf_range(60, 150))
-		var pos := Vector2(
-			rng.randf_range(WALL + 90, ROOM_W - WALL - 90 - sz.x),
-			rng.randf_range(WALL + 90, ROOM_H - WALL - 90 - sz.y))
-		var r := Rect2(pos, sz)
-		if r.grow(160).has_point(center):
-			continue
-		var ok := true
-		for p in pillars:
-			if p.grow(90).intersects(r):
-				ok = false
-		if ok:
-			pillars.append(r)
-			_make_wall(r)
+	maze = MazeScript.new()
+	maze.build(rng, arena.position)
+	for r in maze.walls:
+		pillars.append(r)
+		_make_wall(r)
+	maze.place_traps(floor_num)
 
-	# tochas nas paredes de cima e de baixo, e braseiros em alguns pilares
+	# poucas tochas: o resto é escuro
 	torches.clear()
-	var tx := 150.0
-	while tx < ROOM_W - 100.0:
-		torches.append(Vector2(tx, WALL - 6))
-		torches.append(Vector2(tx + 150.0, ROOM_H - WALL + 6))
-		tx += 300.0
 	for p in pillars:
-		if rng.randf() < 0.4:
+		if p.size.x > p.size.y and rng.randf() < 0.3:
 			torches.append(Vector2(p.get_center().x, p.end.y + 4))
+	var tx := 200.0
+	while tx < full.x - 100.0:
+		torches.append(Vector2(tx, WALL - 6))
+		tx += 480.0
 
-	_place_player(center)
+	_place_player(maze.center(maze.start))
 	_spawn_companions()
+	story.spawn_explorers()
 	player.new_floor()
 	memory_charges = 1 + memory_bonus
 	memory_bonus = 0
@@ -1230,6 +1226,20 @@ func is_walkable(pos: Vector2) -> bool:
 	return true
 
 
+## Dá para ir reto de `a` até `b` (sem parede no meio) com um corpo de raio `r`?
+func line_clear(a: Vector2, b: Vector2, r: float = 0.0) -> bool:
+	var space := get_world_2d().direct_space_state
+	var side := (b - a).normalized().orthogonal() * r
+	for off in ([Vector2.ZERO] if r <= 0.0 else [side, -side]):
+		if not space.intersect_ray(PhysicsRayQueryParameters2D.create(a + off, b + off, 1)).is_empty():
+			return false
+	return true
+
+
+func restart() -> void:
+	get_tree().reload_current_scene()
+
+
 # ---------------------------------------------------------------- quadro a quadro
 
 func _process(delta: float) -> void:
@@ -1260,6 +1270,11 @@ func _process(delta: float) -> void:
 
 
 func _update_floor(delta: float) -> void:
+	maze.update_traps(delta, self)
+	interact_target = null
+	for x in get_tree().get_nodes_in_group("explorers"):
+		if not x.is_queued_for_deletion() and x.global_position.distance_to(player.global_position) < 70.0:
+			interact_target = x
 	var alive := get_tree().get_nodes_in_group("enemies").size()
 	if waves_spawned < waves_total:
 		wave_timer -= delta
@@ -1267,6 +1282,7 @@ func _update_floor(delta: float) -> void:
 			_spawn_wave()
 	elif alive == 0 and not floor_cleared:
 		floor_cleared = true
+		story.add_reputation(3)
 		if hunted:
 			hunted = false
 			suspicion = 60.0
@@ -1284,6 +1300,8 @@ func _update_training(delta: float) -> void:
 		var e = spawn_enemy(kinds[rng.randi() % kinds.size()], _random_spawn_pos(30.0), lvl)
 		if e != null:
 			e.dmg *= 0.5
+	story.update_rune(delta)
+	queue_redraw()
 
 
 func _update_city() -> void:
@@ -1325,7 +1343,10 @@ func interact_label() -> String:
 
 
 func _interact() -> void:
-	if interact_target == null:
+	if interact_target == null or not is_instance_valid(interact_target) and not interact_target is Dictionary:
+		return
+	if mode == "labyrinth":
+		story.talk(interact_target)
 		return
 	if interact_target is Dictionary:
 		if interact_target.has("gate"):
@@ -1390,6 +1411,8 @@ func spawn_enemy(kind: String, pos: Vector2, lvl := -1) -> Node:
 func _random_spawn_pos(margin: float) -> Vector2:
 	for i in 120:
 		var p := Vector2(rng.randf_range(arena.position.x + 50, arena.end.x - 50), rng.randf_range(arena.position.y + 50, arena.end.y - 50))
+		if maze != null:
+			p = maze.random_point(50.0 if margin < 40.0 else 10.0)
 		var dist := p.distance_to(player.global_position)
 		if dist < 380.0 or (mode == "city" and dist > 700.0):
 			continue
@@ -1399,6 +1422,8 @@ func _random_spawn_pos(margin: float) -> Vector2:
 		for r in pillars:
 			if r.grow(margin + 10.0).has_point(p):
 				bad = true
+		if maze != null and dist > 1100.0 and i < 60:
+			bad = true    # perto o bastante para chegar em você
 		if mode == "city":
 			for r in city.solids:
 				if r.grow(margin + 10.0).has_point(p):
@@ -1431,12 +1456,12 @@ func _spawn_pickup(pos: Vector2, kind: String, value: int, essence_id := "") -> 
 func _spawn_portal() -> void:
 	var portal = PortalScript.new()
 	portal.main = self
-	portal.position = Vector2(ROOM_W, ROOM_H) / 2.0
+	portal.position = arena.get_center()
 	world.add_child(portal)
 	for p in get_tree().get_nodes_in_group("pickups"):
 		if p.kind != "essence":
 			p.force_magnet = true
-	show_message("Andar limpo! Um portal se abriu no centro")
+	show_message("Andar limpo! Um portal se abriu no coração do Labirinto")
 
 
 func on_enemy_killed(e: Node) -> void:
@@ -1455,8 +1480,6 @@ func on_enemy_killed(e: Node) -> void:
 	if rng.randf() < 0.06:
 		_spawn_pickup(e.global_position, "heal", 15)
 	var chance: float = d["essence_chance"] * diff["drops"] * (5.0 if demo else 1.0)
-	if e.kind == "guardiao":
-		chance = 1.0
 	if rng.randf() < chance and mode == "labyrinth":
 		_spawn_pickup(e.global_position, "essence", 0, e.kind)
 		float_text(e.global_position + Vector2(0, -40), "ESSÊNCIA!", Data.ESSENCES[e.kind]["color"], 26)
@@ -1465,6 +1488,7 @@ func on_enemy_killed(e: Node) -> void:
 		boss = null
 		_spawn_pickup(e.global_position, "heal", 40)
 		show_message("Guardião derrotado!")
+		story.add_reputation(12)
 		add_suspicion(10.0, "feito extraordinário")
 		_offer_growth()
 
@@ -1724,6 +1748,9 @@ func enter_portal() -> void:
 		elif p.kind == "heal":
 			player.heal(p.value, false)
 		p.queue_free()
+	if floor_num >= StoryScript.FINAL_FLOOR:
+		story.ending("labirinto")
+		return
 	_start_camp_sequence()
 
 
@@ -1915,11 +1942,17 @@ func _building_action(action: String) -> void:
 				text += "\n\n— A Torre ensina humanos. Seu povo tem os próprios caminhos."
 			opts.append(["Voltar", close_menu])
 			open_menu("TORRE ARCANA", text, opts)
+		"palace":
+			story.palace()
+		"prison":
+			story.prison()
 		"library":
 			var opts := []
 			for b in W.BOOKS:
 				opts.append(["Ler: %s" % b["title"], _read_book.bind(b)])
 			opts.append(["Comprar um livro em branco para anotações - 15 pedras", _buy_notebook, not has_notebook and p.stones >= 15])
+			if story.reputation >= StoryScript.NEED_ARCHIVE:
+				opts.append(["Pedir para ver a estante trancada", story.archive])
 			opts.append(["Voltar", close_menu])
 			var text := "Silêncio, poeira e o estalar das páginas. Odélia, a bibliotecária, aponta as estantes.\n\n— Ler aqui dentro é de graça. Se quiser anotar, vendo livros em branco."
 			if has_notebook:
@@ -1977,7 +2010,7 @@ func _building_action(action: String) -> void:
 				city_flags["mascarados"] = true
 				_open_masked_meeting(close_menu)
 		"guild":
-			var text := "Lysandra abre seu registro.\n\n%s, %s. Andar mais fundo registrado: %d.\n%s" % [char_name, p.rd["name"], floor_num - 1, party_text()]
+			var text := "Lysandra abre seu registro.\n\n%s, %s. Andar mais fundo registrado: %d.\n%s\n%s" % [char_name, p.rd["name"], floor_num - 1, story.reputation_feel(), party_text()]
 			text += "\n\n— Precisa de gente pra descer com você? Mercenários valem por uma expedição. Grupo de no máximo dois."
 			var opts := []
 			for id in W.MERCENARIES:
@@ -2116,6 +2149,7 @@ func _shop_buy(item: String, cost: int, action: String) -> void:
 			armor_cost = int(armor_cost * 1.5)
 		"doacao":
 			suspicion = clampf(suspicion - 20.0, 0.0, 100.0)
+			story.add_reputation(2)
 		"pergaminho":
 			memory_bonus += 1
 		"essencia":
@@ -2153,6 +2187,7 @@ func _erase_essence(i: int) -> void:
 func _denounce(npc_id: String) -> void:
 	player.stones += 100
 	suspicion = clampf(suspicion - 30.0, 0.0, 100.0)
+	story.add_reputation(6)
 	for n in get_tree().get_nodes_in_group("npcs"):
 		if n.npc_id == npc_id:
 			n.queue_free()
@@ -2364,6 +2399,7 @@ func use_memory() -> void:
 		return
 	memory_charges -= 1
 	ring_fx(player.global_position, 90.0, Color(0.6, 0.4, 1.0))
+	maze.reveal_traps()
 	# um caçador disfarçado no seu grupo vê você "sabendo demais"
 	for c in party:
 		if not bool(c.get("merc", false)) and npc_secret.get(c["id"], "") == "cacador":
@@ -2386,7 +2422,7 @@ func open_chest(pk: Node) -> void:
 	for i in 6:
 		_spawn_pickup(pos, "stone", int(ceil(total / 6.0)))
 	_spawn_pickup(pos, "heal", 20)
-	if rng.randf() < 0.5:
+	if rng.randf() < 0.15:
 		var ids := ["rastejante", "arqueiro", "brutamontes"]
 		_spawn_pickup(pos, "essence", 0, ids[rng.randi() % ids.size()])
 	float_text(pos + Vector2(0, -30), "BAÚ ABERTO!", Color(1, 0.85, 0.3), 24)
@@ -2425,8 +2461,9 @@ func ring_fx(pos: Vector2, radius: float, col: Color) -> void:
 func _draw() -> void:
 	if mode != "labyrinth" and mode != "training":
 		return
-	var w := ROOM_W if mode == "labyrinth" else TRAIN_W
-	var h := ROOM_H if mode == "labyrinth" else TRAIN_H
+	var full := arena.size + Vector2(WALL, WALL) * 2.0
+	var w := full.x
+	var h := full.y
 	var r := RandomNumberGenerator.new()
 	r.seed = floor_seed
 	var tile := 64.0
@@ -2442,20 +2479,26 @@ func _draw() -> void:
 				var p := Vector2(x * tile + r.randf_range(10, 54), y * tile + r.randf_range(10, 54))
 				draw_line(p, p + Vector2.from_angle(r.randf() * TAU) * r.randf_range(8, 20), base.darkened(0.4), 2.0)
 	var wall_col := Color(0.27, 0.23, 0.26) if mode == "labyrinth" else Color(0.4, 0.3, 0.2)
+	if maze != null:
+		maze.draw_traps(self)
 	draw_rect(Rect2(0, 0, w, WALL), wall_col)
 	draw_rect(Rect2(0, h - WALL, w, WALL), wall_col)
 	draw_rect(Rect2(0, 0, WALL, h), wall_col)
 	draw_rect(Rect2(w - WALL, 0, WALL, h), wall_col)
+	# sombras, depois o contorno de todas e só então o miolo (as emendas somem)
 	for p in pillars:
 		draw_rect(Rect2(p.position + Vector2(8, 12), p.size), Color(0, 0, 0, 0.35))
+	for p in pillars:
+		draw_rect(p.grow(3.0), Color(0.46, 0.4, 0.44))
+	for p in pillars:
 		draw_rect(p, wall_col)
-		draw_rect(p, Color(0.4, 0.35, 0.38), false, 3.0)
 	if mode == "labyrinth":
 		for tp in torches:
 			_draw_torch(tp)
 	if mode == "training":
+		story.draw_rune(self)
 		var font := ThemeDB.fallback_font
-		draw_string(font, Vector2(0, 110), "CAMPO DE TREINO  -  ESC para sair", HORIZONTAL_ALIGNMENT_CENTER, w, 26, Color(1, 0.9, 0.7, 0.35))
+		draw_string(font, Vector2(0, 130), "CAMPO DE TREINO  -  ESC para sair", HORIZONTAL_ALIGNMENT_CENTER, w, 26, Color(1, 0.9, 0.7, 0.35))
 
 
 ## Tocha de ferro presa na pedra (o brilho de verdade vem da camada de escuridão).

@@ -60,19 +60,26 @@ func _companion(delta: float) -> void:
 	if target != null:
 		var tp: Vector2 = target.global_position
 		goal = tp + (global_position - tp).normalized() * (260.0 if ranged else 26.0 + target.radius)
+	var sees: bool = main.maze == null or main.line_clear(global_position, goal, 12.0)
+	if not sees:
+		goal = main.maze.next_point(global_position, goal)
 	var to := goal - global_position
 	walk_dir = Vector2.ZERO
 	if to.length() > 8.0:
 		var step := to.normalized() * minf(250.0 * delta, to.length())
-		if main.is_walkable(global_position + step):
-			global_position += step
-			walk_dir = to.normalized()
+		# bateu na parede: desliza por um dos eixos
+		for s in [step, Vector2(step.x, 0), Vector2(0, step.y)]:
+			if s != Vector2.ZERO and main.is_walkable(global_position + s):
+				global_position += s
+				walk_dir = to.normalized()
+				break
 	if global_position.distance_to(owner_player.global_position) > 700.0:
-		global_position = owner_player.global_position + Vector2.from_angle(orbit) * 60.0
+		var back: Vector2 = owner_player.global_position + Vector2.from_angle(orbit) * 40.0
+		global_position = back if main.is_walkable(back) else owner_player.global_position
 	var dmg: float = owner_player.damage * 0.6 * float(comp["power"])
 	if target != null and atk_cd <= 0.0:
 		var d: float = target.global_position.distance_to(global_position)
-		if ranged and d < 520.0:
+		if ranged and d < 520.0 and (main.maze == null or main.line_clear(global_position, target.global_position)):
 			atk_cd = 0.9
 			var p = ProjScript.new()
 			p.main = main

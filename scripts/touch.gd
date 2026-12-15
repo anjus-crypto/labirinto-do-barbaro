@@ -129,7 +129,7 @@ func _press(id: String, down: bool) -> void:
 		ev.strength = 1.0 if down else 0.0
 		Input.parse_input_event(ev)
 		# na cidade o E também serve para falar / entrar
-		if id == "skill_e" and main.mode == "city":
+		if id == "skill_e" and (main.mode == "city" or main.interact_target != null):
 			var ev2 := InputEventAction.new()
 			ev2.action = "interact"
 			ev2.pressed = down
@@ -198,7 +198,7 @@ func _draw() -> void:
 			if p.q_cd > 0.0:
 				ready = 1.0 - p.q_cd / p.q_cd_max
 		elif id == "skill_e" and p:
-			sub = "Agir" if main.mode == "city" else p.rd["e"]
+			sub = "Agir" if main.mode == "city" or main.interact_target != null else p.rd["e"]
 		elif id == "dodge" and p:
 			ready = 1.0 - maxf(p.dodge_cd, 0.0) / 0.65
 		elif id == "memory":

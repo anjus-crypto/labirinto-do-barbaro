@@ -69,6 +69,7 @@ const STYLE := {
 	"brakka": ["HA! ", ""], "rook": ["Tsc. ", ""], "noxa": ["Ssss... ", ""], "fenrik": ["ESCUTA AQUI! ", ""],
 	"lysandra": ["Claro! ", ""], "gerda": ["Querido, ", " Mais uma caneca?"], "kiri": ["Ei, ei! ", " Tem uma moedinha?"],
 	"hilda": ["Hmpf. ", ""], "amyra": ["Os espíritos sussurram... ", ""], "szarvek": ["...", ""], "mott": ["Heh heh. ", ""],
+	"ilse": ["Ah! ", ""], "morvane": ["Hm... ", ""], "edric": ["Meu caro! ", ""],
 }
 
 const RUMORS := [
@@ -385,6 +386,12 @@ func _flavor(npc_id: String) -> String:
 			return "A Fala do Dragão não é para os fracos."
 		"mott":
 			return "Enterro quem o Labirinto devolve. E quem o Ministério condena."
+		"ilse":
+			return "Nunca passei da Muralha. Ninguém passa... não é?"
+		"morvane":
+			return "Na corte, quem fala muito dura pouco."
+		"edric":
+			return "Cada pedra que você traz acende uma lamparina na minha casa. Continue assim."
 	return ""
 
 
@@ -411,7 +418,7 @@ func _directions(t: String) -> String:
 
 func _district_name(cell: Vector2i) -> String:
 	for d in W.DISTRICTS:
-		if d["cell"] == cell:
+		if d["cells"].has(cell):
 			return d["name"]
 	return "centro"
 
@@ -520,7 +527,7 @@ func _system_prompt(npc_id: String) -> String:
 		main.portal_when_text(true) if npc_id == "ordin" else "Sobre o Portal você sabe só por alto: " + main.portal_when_text(false)]
 	return """Você é um NPC de um jogo de fantasia sombria em português do Brasil. Fique SEMPRE no personagem.
 
-MUNDO: a cidade de Velgard é dividida em distritos numerados (1º Coroa, 2º Templos, 3º Mercado, 4º Exploradores, 5º Bairro dos Clãs, 6º Residências, 7º Bairro Baixo), com a Praça do Portal no centro, onde fica o Portal do Labirinto. Exploradores descem o Labirinto, matam monstros, coletam pedras mágicas e absorvem essências. Existem bárbaros, homens-fera, fadas, anões, dracônicos e humanos. "Espíritos malignos" são pessoas de outro mundo que possuem corpos daqui; quando descobertos, o Ministério da Ordem os executa na guilhotina. Ninguém aqui conhece tecnologia moderna (celular, internet, carro, videogame etc.). Não existem mapas à venda: quem quer saber onde fica algo pergunta às pessoas ou lê o "Guia das Ruas" na Biblioteca.
+MUNDO: a cidade de Velgard é cercada por uma Grande Muralha e dividida em 6 distritos (1º Coroa, com o Palácio Real e os nobres; 2º Templos; 3º Mercado e Exploradores; 4º Bairro Baixo; 5º Bairro dos Clãs; 6º Contaminado, hoje uma prisão isolada), com a Praça do Portal no centro, onde fica o Portal do Labirinto. O povo acredita que fora dos muros só existe a maldição de uma bruxa; o Rei Aldemar III governa e ninguém sai. Exploradores descem o Labirinto, matam monstros, coletam pedras mágicas e absorvem essências. Existem bárbaros, homens-fera, fadas, anões, dracônicos e humanos. "Espíritos malignos" são pessoas de outro mundo que possuem corpos daqui; quando descobertos, o Ministério da Ordem os executa na guilhotina. Ninguém aqui conhece tecnologia moderna (celular, internet, carro, videogame etc.). Não existem mapas à venda: quem quer saber onde fica algo pergunta às pessoas ou lê o "Guia das Ruas" na Biblioteca.
 LUGARES (use para dar direções em palavras, nunca fale em "mapa"): %s.
 O PORTAL abre a cada 30 horas e fica aberto 2 horas; os sinos tocam quando abre; lá dentro o tempo da cidade não passa. Um dia tem 24 horas.
 HUMANOS nascem sem profissão: guerreiros aprendem com Fenrik no Campo de Treino, magos estudam com Mestre Aldric na Torre Arcana, clérigos se consagram no Templo da Aurora. Magos e clérigos não absorvem essências.

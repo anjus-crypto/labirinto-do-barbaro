@@ -36,8 +36,24 @@ Na tela inicial:
 3. **Despertar**: descubra o próprio nome com 3 pistas e escolha entre 5 nomes parecidos. Errar deixa as pessoas desconfiadas.
 4. **Cidade de Velgard**: converse, leia, anote, compre, treine, faça amigos.
 5. **Portal do Labirinto**: só abre de tempos em tempos (veja abaixo).
-6. **Labirinto**: derrote as ondas de monstros andar por andar. A cada 3 andares surge uma **Fenda com um Guardião**.
+6. **Labirinto**: corredores, paredes e becos. Derrote as ondas de monstros andar por andar; a saída abre no coração do Labirinto. A cada 3 andares (e no décimo) surge uma **Fenda com um Guardião**.
 7. **Acampamento**: depois de cada andar, desça mais ou volte para a cidade.
+
+**Para zerar:** vença o **10º andar**. Dizem que quem presta atenção demais na cidade encontra outro caminho...
+
+## Dentro do Labirinto
+
+- **Outros exploradores** andam perdidos pelos becos: tem ferido, mercador, gente querendo companhia e gente que sabe coisas. Chegue perto e aperte **E**.
+- **Armadilhas** a partir do 3º andar: espinhos, alarme que chama monstros, pedras que são isca e um chão que te manda de volta ao começo. A esquiva passa por cima, e a Memória (F) mostra onde elas estão.
+
+## Reputação, nobres e a cidade
+
+- A cidade é cercada pela **Grande Muralha** e dividida em **6 distritos**. O 6º é a área contaminada, hoje a prisão.
+- Sua **reputação** cresce ao limpar andares, derrotar Guardiões e ajudar pessoas. Sem nome, o **Palácio Real**, os nobres e certas portas não te recebem.
+
+## A runa do treino
+
+No Campo de Treino há uma runa escrita na língua do **seu** mundo, com o recorde mundial, e ela muda sozinha. Ninguém daqui consegue ler: **se te virem parado tempo demais olhando para ela, já era**.
 
 ## O tempo e o Portal
 
@@ -125,7 +141,7 @@ Onde ficam esses lugares? Pergunte por aí, ou leia *Os Povos de Velgard* e o *G
 
 ## Essências e maestria
 
-- **Essências**: monstros às vezes deixam essências. O corpo aguenta poucas no começo, e mais conforme sua alma fica forte. Para trocar, apague uma na Capela do Esquecimento.
+- **Essências**: monstros deixam essências, mas é **raro**. Evoluir deixa o corpo mais forte, mas **não recupera a vida**. O corpo aguenta poucas no começo, e mais conforme sua alma fica forte. Para trocar, apague uma na Capela do Esquecimento.
 - **Pedras mágicas**: o dinheiro do jogo. Você começa com 20 na bolsa.
 - **Maestria**: o quanto você domina a arma. O treino simulado ensina **até a metade**; o resto, só lutando de verdade dentro do Portal.
 

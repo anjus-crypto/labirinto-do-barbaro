@@ -32,7 +32,9 @@ func _draw() -> void:
 	_draw_location(font, vs, p)
 
 	if main.mode == "labyrinth":
-		_draw_chest_arrow(font, vs)
+		_draw_arrow(font, vs, main.chest, "BAÚ", Color(1.0, 0.85, 0.3))
+		for portal in get_tree().get_nodes_in_group("portal"):
+			_draw_arrow(font, vs, portal, "SAÍDA", Color(0.7, 0.75, 1.0))
 		if main.boss != null and is_instance_valid(main.boss):
 			var b = main.boss
 			_bar(Vector2(vs.x / 2 - 300, vs.y - 60), Vector2(600, 20), b.hp / b.max_hp, Color(0.6, 0.15, 0.75), "GUARDIÃO DA FENDA", font)
@@ -83,6 +85,7 @@ func _draw_pause(font: Font, vs: Vector2, p) -> void:
 	lines.append(main.health_feel())
 	lines.append(main.mastery_feel())
 	lines.append(main.suspicion_feel())
+	lines.append(main.story.reputation_feel())
 	lines.append(main.party_text())
 	for l in lines:
 		_center(font, vs, y, l, 18, Color(0.85, 0.85, 0.9))
@@ -184,19 +187,19 @@ func _draw_location(font: Font, vs: Vector2, p) -> void:
 		draw_string(font, Vector2(vs.x - 520, 106), "N: caderno", HORIZONTAL_ALIGNMENT_RIGHT, 500, 13, Color(0.8, 0.72, 0.55))
 
 
-func _draw_chest_arrow(font: Font, vs: Vector2) -> void:
-	if main.chest == null or not is_instance_valid(main.chest):
+func _draw_arrow(font: Font, vs: Vector2, target, label: String, col: Color) -> void:
+	if target == null or not is_instance_valid(target):
 		return
-	var sp: Vector2 = main.chest.get_global_transform_with_canvas().origin
+	var sp: Vector2 = target.get_global_transform_with_canvas().origin
 	var rect := Rect2(Vector2(40, 40), vs - Vector2(80, 80))
 	if rect.has_point(sp):
 		return
 	var c := vs / 2.0
 	var d := (sp - c).normalized()
 	var edge := Vector2(clampf(sp.x, 40, vs.x - 40), clampf(sp.y, 40, vs.y - 40))
-	draw_colored_polygon(PackedVector2Array([edge + d * 16.0, edge + d.orthogonal() * 10.0, edge - d.orthogonal() * 10.0]), Color(1.0, 0.85, 0.3))
-	draw_string_outline(font, edge - d * 26.0 + Vector2(-40, 5), "BAÚ", HORIZONTAL_ALIGNMENT_CENTER, 80, 14, 4, Color.BLACK)
-	draw_string(font, edge - d * 26.0 + Vector2(-40, 5), "BAÚ", HORIZONTAL_ALIGNMENT_CENTER, 80, 14, Color(1.0, 0.85, 0.3))
+	draw_colored_polygon(PackedVector2Array([edge + d * 16.0, edge + d.orthogonal() * 10.0, edge - d.orthogonal() * 10.0]), col)
+	draw_string_outline(font, edge - d * 26.0 + Vector2(-40, 5), label, HORIZONTAL_ALIGNMENT_CENTER, 80, 14, 4, Color.BLACK)
+	draw_string(font, edge - d * 26.0 + Vector2(-40, 5), label, HORIZONTAL_ALIGNMENT_CENTER, 80, 14, col)
 
 
 func _draw_death(font: Font, vs: Vector2, p) -> void:

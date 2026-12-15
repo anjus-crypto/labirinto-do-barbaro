@@ -17,19 +17,19 @@ const STAT_KEYS := [
 const ENEMIES := {
 	"rastejante": {
 		"name": "Rastejante", "hp": 26.0, "speed": 165.0, "dmg": 8.0, "radius": 13.0,
-		"color": Color(0.42, 0.68, 0.3), "soul": 1, "stones": Vector2i(1, 2), "essence_chance": 0.04,
+		"color": Color(0.42, 0.68, 0.3), "soul": 1, "stones": Vector2i(1, 2), "essence_chance": 0.008,
 	},
 	"arqueiro": {
 		"name": "Arqueiro de Osso", "hp": 32.0, "speed": 110.0, "dmg": 9.0, "radius": 14.0,
-		"color": Color(0.86, 0.85, 0.74), "soul": 2, "stones": Vector2i(2, 3), "essence_chance": 0.06,
+		"color": Color(0.86, 0.85, 0.74), "soul": 2, "stones": Vector2i(2, 3), "essence_chance": 0.012,
 	},
 	"brutamontes": {
 		"name": "Brutamontes", "hp": 100.0, "speed": 85.0, "dmg": 20.0, "radius": 24.0,
-		"color": Color(0.6, 0.33, 0.28), "soul": 4, "stones": Vector2i(4, 7), "essence_chance": 0.10,
+		"color": Color(0.6, 0.33, 0.28), "soul": 4, "stones": Vector2i(4, 7), "essence_chance": 0.025,
 	},
 	"guardiao": {
 		"name": "Guardião da Fenda", "hp": 900.0, "speed": 95.0, "dmg": 26.0, "radius": 46.0,
-		"color": Color(0.45, 0.2, 0.58), "soul": 25, "stones": Vector2i(30, 45), "essence_chance": 1.0,
+		"color": Color(0.45, 0.2, 0.58), "soul": 25, "stones": Vector2i(30, 45), "essence_chance": 0.3,
 	},
 	"cacador": {
 		"name": "Caçador de Espíritos", "hp": 140.0, "speed": 185.0, "dmg": 15.0, "radius": 16.0,

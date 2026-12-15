@@ -158,10 +158,8 @@ func recalc() -> void:
 	st = s
 
 	var diff_hp: float = main.diff["player_hp"] if main != null else 1.0
-	var old_max := max_hp
+	# ficar mais forte aumenta o limite, mas NÃO cura
 	max_hp = (float(rd["hp"]) + s["max_hp"]) * diff_hp
-	if max_hp > old_max:
-		hp += max_hp - old_max
 	hp = minf(hp, max_hp)
 	damage = (float(rd["damage"]) + s["damage"]) * (1.0 + s["dmg_pct"])
 	if race == "humano_mago":
@@ -268,7 +266,7 @@ func _physics_process(delta: float) -> void:
 			_attack()
 		if want_q:
 			skill_q()
-		if want_e:
+		if want_e and not (main.mode == "labyrinth" and main.interact_target != null):
 			skill_e()
 		if Input.is_action_just_pressed("memory"):
 			main.use_memory()
@@ -703,7 +701,6 @@ func gain_soul(v: int) -> void:
 		level += 1
 		soul_next = 8 + level * 6
 		recalc()
-		heal(max_hp * 0.25, false)
 		if can_absorb():
 			main.show_message("Sua alma ficou mais forte. Cabe mais uma essência.")
 		else:
