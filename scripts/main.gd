@@ -276,7 +276,7 @@ func _ready() -> void:
 # ---------------------------------------------------------------- configurações salvas
 
 func _load_settings() -> void:
-	diff = W.DIFF_PRESETS[1].duplicate()
+	diff = W.DIFF_PRESETS[W.DIFF_PRESETS.size() - 1].duplicate()
 	diff.erase("name")
 	var cfg := ConfigFile.new()
 	if cfg.load(CONFIG_PATH) != OK:
@@ -312,8 +312,6 @@ func difficulty_name() -> String:
 				same = false
 		if same:
 			return p["name"]
-	if diff["enemy_dmg"] >= 3.4 and diff["enemy_hp"] >= 3.0:
-		return "Praticamente Impossível (personalizada)"
 	return "Personalizada"
 
 

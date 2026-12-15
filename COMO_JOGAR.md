@@ -31,7 +31,7 @@ Na tela inicial:
 
 ## Como é uma partida
 
-1. **Configuração**: escolha a dificuldade, de Fácil até Praticamente Impossível, e a IA dos NPCs: local (grátis) ou Claude (com a sua chave da API).
+1. **Configuração**: escolha a dificuldade, de Muito fácil até **Normal** (o Normal é o modo mais difícil de todos e vem marcado de início), e a IA dos NPCs: local (grátis) ou Claude (com a sua chave da API).
 2. **Raça**: escolha em que corpo você acordou.
 3. **Despertar**: descubra o próprio nome com 3 pistas e escolha entre 5 nomes parecidos. Errar deixa as pessoas desconfiadas.
 4. **Cidade de Velgard**: converse, leia, anote, compre, treine, faça amigos.

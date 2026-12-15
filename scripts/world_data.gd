@@ -15,11 +15,11 @@ const DIFF_INFO := {
 }
 
 const DIFF_PRESETS := [
-	{"name": "Fácil", "enemy_hp": 0.7, "enemy_dmg": 0.6, "enemy_count": 0.8, "suspicion": 0.6, "drops": 1.4, "player_hp": 1.3},
-	{"name": "Normal", "enemy_hp": 1.0, "enemy_dmg": 1.0, "enemy_count": 1.0, "suspicion": 1.0, "drops": 1.0, "player_hp": 1.0},
-	{"name": "Difícil", "enemy_hp": 1.4, "enemy_dmg": 1.4, "enemy_count": 1.2, "suspicion": 1.3, "drops": 0.85, "player_hp": 1.0},
-	{"name": "Pesadelo", "enemy_hp": 2.0, "enemy_dmg": 2.0, "enemy_count": 1.5, "suspicion": 1.8, "drops": 0.65, "player_hp": 0.85},
-	{"name": "Praticamente Impossível", "enemy_hp": 3.4, "enemy_dmg": 3.8, "enemy_count": 2.0, "suspicion": 2.8, "drops": 0.35, "player_hp": 0.55},
+	{"name": "Muito fácil", "enemy_hp": 0.5, "enemy_dmg": 0.5, "enemy_count": 0.5, "suspicion": 0.25, "drops": 2.0, "player_hp": 2.0},
+	{"name": "Fácil", "enemy_hp": 0.55, "enemy_dmg": 0.5, "enemy_count": 0.6, "suspicion": 0.3, "drops": 1.8, "player_hp": 1.8},
+	{"name": "Tranquilo", "enemy_hp": 0.6, "enemy_dmg": 0.5, "enemy_count": 0.7, "suspicion": 0.4, "drops": 1.6, "player_hp": 1.6},
+	{"name": "Passeio", "enemy_hp": 0.7, "enemy_dmg": 0.5, "enemy_count": 0.8, "suspicion": 0.5, "drops": 1.4, "player_hp": 1.4},
+	{"name": "Normal", "enemy_hp": 5.0, "enemy_dmg": 5.0, "enemy_count": 2.5, "suspicion": 4.0, "drops": 0.2, "player_hp": 0.3},
 ]
 
 const AI_MODELS := [
