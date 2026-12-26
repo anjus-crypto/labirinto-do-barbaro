@@ -72,6 +72,8 @@ func _process(_d: float) -> void:
 	if get_viewport_rect().size != last_vs:
 		last_vs = get_viewport_rect().size
 		_layout()
+	# na capa o guia fica no canto, para não cobrir o título
+	buttons["guide"]["pos"] = Vector2(last_vs.x - 44, 48) if main.state == "title" else Vector2(last_vs.x - 160, 160)
 	visible = main.touch_mode and (main.state in ["playing", "title"] or _portrait())
 	if not visible and (joy_finger >= 0 or held.size() > 0):
 		_release_all()

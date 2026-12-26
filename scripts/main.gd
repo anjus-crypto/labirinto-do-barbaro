@@ -26,6 +26,7 @@ const NpcScript := preload("res://scripts/npc.gd")
 const NotebookScript := preload("res://scripts/notebook.gd")
 const AllyScript := preload("res://scripts/ally.gd")
 const TouchScript := preload("res://scripts/touch.gd")
+const CapaScript := preload("res://visao/capa.gd")
 const UpdaterScript := preload("res://scripts/updater.gd")
 const MazeScript := preload("res://scripts/maze.gd")
 const StoryScript := preload("res://scripts/story.gd")
@@ -56,6 +57,7 @@ var saber: RefCounted = Saber.new()
 var rotas: RefCounted = Rotas.new()
 var essencias: RefCounted = Essencias.new()
 var hud: Control
+var capa: Control
 var city: Node2D
 var dialogue: Node
 var chat: Control
@@ -241,6 +243,10 @@ func _ready() -> void:
 	hud.set_anchors_preset(Control.PRESET_FULL_RECT)
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud_layer.add_child(hud)
+	capa = CapaScript.new()
+	capa.main = self
+	capa.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hud_layer.add_child(capa)
 
 	var touch_layer := CanvasLayer.new()
 	touch_layer.layer = 4
@@ -457,10 +463,12 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	match state:
 		"title":
-			if key_down and key.keycode == KEY_H:
+			if capa.entrando:
+				pass
+			elif key_down and key.keycode == KEY_H:
 				open_guide("title")
 			elif accept:
-				_menu_titulo()
+				capa.entrar()
 		"dead":
 			if accept and Time.get_ticks_msec() - death_time > 1200:
 				skip_title = true

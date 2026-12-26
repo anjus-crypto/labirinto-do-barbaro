@@ -16,8 +16,7 @@ func _draw() -> void:
 	var font := ThemeDB.fallback_font
 	var vs := get_viewport_rect().size
 	if main.state == "title":
-		_draw_title(font, vs)
-		return
+		return                 # quem desenha é visao/capa.gd
 	if main.state in ["config", "race"]:
 		return
 	if main.mode == "intro" or main.mode == "none":
@@ -280,41 +279,6 @@ func _bloco(font: Font, vs: Vector2, y: float, texto: String, size: int, col: Co
 	var h := font.get_multiline_string_size(texto, HORIZONTAL_ALIGNMENT_CENTER, larg, size).y
 	draw_multiline_string(font, Vector2(vs.x / 2 - larg / 2, y), texto, HORIZONTAL_ALIGNMENT_CENTER, larg, size, -1, col)
 	return y + h - font.get_height(size)
-
-
-func _draw_title(font: Font, vs: Vector2) -> void:
-	_fundo(vs)
-	var y := vs.y * 0.18
-	_center(font, vs, y, "LABIRINTO DO BÁRBARO", 64, Color(1, 0.8, 0.35))
-	y += 64
-	var lines := [
-		"Você jogou \"Abismo Eterno\" por anos. Ao abrir os olhos, estava dentro dele,",
-		"no corpo de alguém deste mundo: bárbaro, homem-fera, fada, anão, dracônico ou humano.",
-		"",
-		"Quem vem de fora é chamado de espírito maligno e vai para a guilhotina.",
-		"Descubra seu próprio nome sem levantar suspeitas, viva na cidade de Velgard,",
-		"converse com quem quiser (cuidado com o que fala) e desça o Labirinto.",
-	]
-	for l in lines:
-		_center(font, vs, y, l, 19, Color(0.88, 0.85, 0.82))
-		y += 28
-	y += 14
-	_center(font, vs, y, "MORTE PERMANENTE: não existe segunda chance.", 20, Color(1, 0.35, 0.3))
-	y += 40
-	_center(font, vs, y, "Sem mapa, sem tela de status: pergunte às pessoas, leia livros e anote num caderno.", 16, Color(0.6, 0.85, 1.0))
-	y += 26
-	var a := 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.005)
-	if main.touch_mode:
-		_center(font, vs, y, "Joystick à esquerda para andar  ·  botões à direita para lutar", 16, Color(0.75, 0.75, 0.8))
-		y += 46
-		_center(font, vs, y, "[ Toque na tela para começar ]", 24, Color(1, 1, 1, a))
-		_center(font, vs, y + 38, "Botão  ?  no canto: como jogar (guia completo)", 20, Color(0.6, 0.9, 0.6))
-	else:
-		_center(font, vs, y, "WASD mover  ·  Mouse mirar  ·  Clique atacar (segure: pesado)  ·  Espaço esquivar  ·  Q / E habilidades  ·  C frasco", 16, Color(0.75, 0.75, 0.8))
-		y += 46
-		_center(font, vs, y, "[ Clique ou ENTER para começar ]", 24, Color(1, 1, 1, a))
-		_center(font, vs, y + 38, "[ H ]  Como jogar (guia completo)", 20, Color(0.6, 0.9, 0.6))
-	_center(font, vs, vs.y - 30, "Recorde: andar %d" % main.best_floor, 16, Color(1, 0.82, 0.4))
 
 
 func _center(font: Font, vs: Vector2, y: float, text: String, size: int, col: Color) -> void:

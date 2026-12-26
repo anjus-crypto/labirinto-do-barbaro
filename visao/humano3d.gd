@@ -20,6 +20,15 @@ const APARENCIA := {
 const BRACO := 0.2
 const PERNA := 0.235
 
+# Caminhada: 16 poses do ciclo de um pé, interpoladas com curva suave.
+# Quadros 0-9 o pé está no chão indo para trás; 10-15 ele volta pelo ar.
+const PASSADA := 0.15        # quanto o pé vai à frente e atrás
+const ERGUE := 0.09          # altura do pé no ar
+const ANDAR_Z := [1.0, 0.78, 0.56, 0.33, 0.11, -0.11, -0.33, -0.56, -0.78, -1.0, -0.85, -0.5, -0.05, 0.4, 0.75, 0.98]
+const ANDAR_Y := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.1, 0.45, 0.8, 1.0, 0.85, 0.5, 0.15]
+# ponta do pé: negativo levanta (calcanhar toca primeiro), positivo abaixa (impulso)
+const ANDAR_PONTA := [-0.32, -0.16, -0.03, 0.0, 0.0, 0.0, 0.0, 0.08, 0.25, 0.48, 0.5, 0.25, 0.02, -0.12, -0.24, -0.33]
+
 var raca := "humano"
 var corpo: Node3D         # sobe e desce; tudo pende daqui
 var tronco: Node3D
@@ -248,7 +257,7 @@ func _mover_corda(puxa: float) -> void:
 static func _dobra(alvo: Vector3, a: float, b: float, polo: Vector3) -> Array:
 	var d := clampf(alvo.length(), 0.06, a + b - 0.002)
 	var eixo_y := -alvo.normalized()
-	var x := polo.cross(eixo_y)
+	var x := eixo_y.cross(polo)     # assim joelho e cotovelo dobram para o lado do polo
 	x = x.normalized() if x.length() > 0.01 else Vector3.RIGHT
 	var z := x.cross(eixo_y)
 	var ang1 := acos(clampf((a * a + d * d - b * b) / (2.0 * a * d), -1.0, 1.0))
@@ -261,6 +270,8 @@ func _braco(lado: String, alvo: Vector3) -> void:
 	var r := _dobra(alvo, BRACO, BRACO, Vector3(0.7 * b["s"], -0.6, -0.8))
 	b["ombro"].basis = r[0]
 	b["cotovelo"].basis = r[1]
+	# a mão não herda o giro do braço: o escudo continua virado para a frente
+	b["mao"].basis = (r[0] * r[1]).inverse()
 
 
 func _aplicar(k: float) -> void:
@@ -284,22 +295,33 @@ func _aplicar(k: float) -> void:
 			arma.get_meta("outra").global_basis = base
 
 
+## Lê uma das curvas de 16 poses no ponto u (0 a 1 do ciclo).
+static func _ciclo(curva: Array, u: float) -> float:
+	var n := curva.size()
+	var x := fposmod(u, 1.0) * n
+	var i := int(x) % n
+	return cubic_interpolate(curva[i], curva[(i + 1) % n], curva[(i + n - 1) % n], curva[(i + 2) % n], x - floorf(x))
+
+
 func _pernas(vel: float, dt: float) -> void:
 	var anda := clampf(vel / 2.3, 0.0, 1.0)
 	vel_v = lerpf(vel_v, anda, 1.0 - exp(-12.0 * dt))
 	passo += dt * (3.0 + vel * 3.9) * (1.0 if vel > 0.1 else 0.0)
+	# quadril baixo quando o calcanhar toca, alto quando passa por cima do pé de apoio
+	var balanco := (-0.02 + 0.015 * (1.0 - cos(passo * 2.0))) * vel_v
+	corpo.position.y = lerpf(corpo.position.y, (balanco - agacha) * corpo.scale.y, 1.0 - exp(-20.0 * dt))
 	for lado in ["d", "e"]:
 		var p: Dictionary = perna[lado]
-		var f := passo + (0.0 if lado == "d" else PI)
-		var pe := Vector3(0, -0.45 + maxf(0.0, cos(f)) * 0.12 * vel_v, sin(f) * 0.2 * vel_v)
+		var u := passo / TAU + (0.0 if lado == "d" else 0.5)
+		# desconta a altura do corpo para o pé de apoio não sair do chão
+		var chao: float = -0.45 - corpo.position.y / corpo.scale.y
+		var pe := Vector3(0, chao + _ciclo(ANDAR_Y, u) * ERGUE * vel_v, _ciclo(ANDAR_Z, u) * PASSADA * vel_v)
 		pe.x = 0.03 * p["s"] * (1.0 + agacha * 2.0)
 		pe.z += (0.08 if lado == "e" else -0.09) * (1.0 - vel_v)
-		pe.y += agacha
 		var r := _dobra(pe, PERNA, PERNA, Vector3(0, 0.2, 1.0))
 		p["quadril"].basis = r[0]
 		p["joelho"].basis = r[1]
-		p["pe"].basis = (r[0] * r[1]).inverse() * Basis(Vector3.RIGHT, maxf(0.0, -sin(f)) * 0.5 * vel_v)
-	corpo.position.y = lerpf(corpo.position.y, -agacha * corpo.scale.y + absf(sin(passo)) * 0.035 * vel_v, 1.0 - exp(-20.0 * dt))
+		p["pe"].basis = (r[0] * r[1]).inverse() * Basis(Vector3.RIGHT, _ciclo(ANDAR_PONTA, u) * vel_v)
 
 
 # ---------------------------------------------------------------- pose
@@ -311,9 +333,9 @@ func posar(e: Dictionary, dt: float) -> void:
 	var rapidez := 14.0
 	var inc := Vector3(0.05 + 0.13 * vel_v, 0, 0)
 	agacha = 0.0
-	var balanca := sin(passo) * vel_v
-	_meta_d = Vector3(0.07, -0.25 + resp * 0.008, 0.17 - balanca * 0.05)
-	_meta_e = Vector3(-0.05, -0.29 - resp * 0.008, 0.06 + balanca * 0.13)
+	var balanca := cos(passo) * vel_v     # +1: pé direito à frente, braço esquerdo à frente
+	_meta_d = Vector3(0.07, -0.26 + resp * 0.008 + balanca * balanca * 0.02, 0.15 - balanca * 0.09)
+	_meta_e = Vector3(-0.04, -0.345 - resp * 0.008 + balanca * balanca * 0.04, 0.05 + balanca * 0.14)
 	_meta_dir = Vector3(0.05, 0.55, 1.0)
 	var puxa := 0.0
 	match arma_tipo:
@@ -450,6 +472,8 @@ func posar(e: Dictionary, dt: float) -> void:
 	if String(e.get("estado", "")) != "frasco":
 		cabeca.rotation = cabeca.rotation.lerp(Vector3(-inc.x * 0.6, -giro * 0.7, sin(tempo * 0.7) * 0.03), 0.25)
 	var k := 1.0 - exp(-rapidez * dt)
+	if String(e.get("estado", "livre")) == "livre":
+		giro = balanca * 0.1
 	if arma_tipo in ["machado", "martelo", "lanca"] and not String(e.get("estado", "")) in ["frasco", "esquiva"]:
 		# a segunda mão acompanha o cabo da arma
 		_meta_e = mao_d + Vector3(0.37, 0, 0) * float(APARENCIA[raca]["larg"]) + dir_arma.normalized() * 0.2
