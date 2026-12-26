@@ -6,11 +6,17 @@ extends Node2D
 const Data := preload("res://scripts/data.gd")
 const W := preload("res://scripts/world_data.gd")
 const PlayerScript := preload("res://scripts/player.gd")
-const EnemyScript := preload("res://scripts/enemy.gd")
-const ProjectileScript := preload("res://scripts/projectile.gd")
+const Catalogo := preload("res://nucleo/catalogo.gd")
+const Ficha := preload("res://nucleo/ficha.gd")
+const Armas := preload("res://nucleo/armas.gd")
+const MundoScript := preload("res://visao/mundo3d.gd")
+const SomScript := preload("res://visao/som.gd")
+const CovilScript := preload("res://scripts/covil.gd")
+const Saber := preload("res://scripts/saber.gd")
+const Rotas := preload("res://scripts/rotas.gd")
+const Essencias := preload("res://scripts/essencias.gd")
 const PickupScript := preload("res://scripts/pickup.gd")
 const PortalScript := preload("res://scripts/portal.gd")
-const FxScript := preload("res://scripts/fx.gd")
 const HudScript := preload("res://scripts/hud.gd")
 const ScreensScript := preload("res://scripts/screens.gd")
 const ChatScript := preload("res://scripts/chat.gd")
@@ -19,7 +25,6 @@ const CityScript := preload("res://scripts/city.gd")
 const NpcScript := preload("res://scripts/npc.gd")
 const NotebookScript := preload("res://scripts/notebook.gd")
 const AllyScript := preload("res://scripts/ally.gd")
-const DarknessScript := preload("res://scripts/darkness.gd")
 const TouchScript := preload("res://scripts/touch.gd")
 const UpdaterScript := preload("res://scripts/updater.gd")
 const MazeScript := preload("res://scripts/maze.gd")
@@ -31,19 +36,25 @@ var story: RefCounted = StoryScript.new()
 const TRAIN_W := 1300.0
 const TRAIN_H := 860.0
 const WALL := 48.0
-const MAX_ENEMIES := 60
+const TREINO_CIRCULO := Vector2(650, 590)
 const BOSS_EVERY := 3
-const SAVE_PATH := "user://recorde.cfg"
-const CONFIG_PATH := "user://config.cfg"
+const PRECO_GRAU := [60, 120, 200, 300, 420]    # forja e armeiro, cinco graus cada
+var CONFIG_PATH: String = Saber.pasta + "config.cfg"   # os testes usam outra pasta
 
 static var skip_title := false
 static var tut_seen := {}
 
-var state := "title"   # title, config, race, playing, menu, chat, notebook, paused, dead
-var mode := "none"     # none, intro, city, labyrinth, training
+var state := "title"   # title, config, race, playing, menu, chat, notebook, dead
+var mode := "none"     # none, intro, city, labyrinth, training, covil
 var player: CharacterBody2D
 var world: Node2D
-var camera: Camera2D
+var mundo: Node3D              # tudo o que se vê do lugar (visao/mundo3d.gd)
+var som: Node
+var covil: Node                # a luta em andamento
+var ficha: RefCounted = Ficha.new()
+var saber: RefCounted = Saber.new()
+var rotas: RefCounted = Rotas.new()
+var essencias: RefCounted = Essencias.new()
 var hud: Control
 var city: Node2D
 var dialogue: Node
@@ -62,7 +73,7 @@ var menu_back_index := -1
 var menu_buttons: VBoxContainer
 var current_options: Array = []
 
-var settings := {"ai_mode": "local", "model": "claude-opus-5-5", "api_key": "", "remember_key": false, "tutorial": true}
+var settings := {"ai_mode": "local", "model": "claude-opus-5-5", "api_key": "", "remember_key": false, "tutorial": true, "musica": 0.6, "efeitos": 0.8, "tremor": 1.0, "clarao": true, "brilho": 0.0, "avisos_reforcados": false}
 var tut_queue: Array = []
 var guide_page := 0
 var guide_return := "title"
@@ -81,28 +92,33 @@ var intro_fam := ""
 
 # labirinto
 var floor_num := 1
-var waves_total := 0
-var waves_spawned := 0
-var wave_timer := 0.0
+var covis: Array = []          # [{especie, pos, cel, guardiao, vencido, semente, lembrado}]
+var alarme := false            # o próximo monstro começa na segunda fase
+var pendentes := []            # recompensas ainda não vistas: ["essencia", id] ou ["crescer"]
+var luta_salva := {}           # luta aberta, para recomeçar se o jogo fechar
+var luta_modo := ""            # lugar para onde voltar depois da luta
+var luta_depois := Callable()
+var luta_dados := {}
+var acampado := false
+var cacou := false             # "caçar de novo" uma vez por acampamento
+var frascos_extra := 0
+var explorers_idos: Array = []
+var causa_morte := {}
+var config_volta := "nova"
 var floor_cleared := false
-var boss: Node = null
 var kills := 0
 var best_floor := 1
-var church_cost := 40
-var forge_cost := 50
-var armor_cost := 50
+var forja_grau := 0
+var armadura_grau := 0
 var pillars: Array[Rect2] = []
 var arena := Rect2()
 var floor_seed := 0
 var torches: Array[Vector2] = []     # tochas do andar (luz quente)
-var darkness: CanvasLayer
-var shake_amt := 0.0
 var message := ""
 var message_t := 0.0
 var death_time := 0
 var death_cause := ""
 var rng := RandomNumberGenerator.new()
-var train_timer := 0.0
 
 # espírito maligno
 var suspicion := 0.0
@@ -129,7 +145,6 @@ var clock := W.START_CLOCK
 var next_open := W.FIRST_OPEN
 var entry_clock := 0.0
 var bells := {}                # avisos dos sinos já dados para a abertura atual
-var canvas_mod: CanvasModulate
 var touch: Control            # controles de toque (celular)
 var touch_mode := false       # liga sozinho no primeiro toque na tela
 
@@ -146,10 +161,10 @@ var demo := false
 var demo_dir := ""
 var demo_start := "full"
 var demo_race := ""
-var demo_autoplay := false
 var demo_can_die := false
 var demo_move := Vector2.ZERO
 var demo_t := 0.0
+var demo_fim := 95.0
 var demo_step := 0
 var demo_step_t := 0.0
 var demo_menu_t := 0.0
@@ -161,8 +176,8 @@ var demo_memory_used := false
 func _ready() -> void:
 	rng.randomize()
 	story.main = self
-	_load_settings()
-	_load_best()
+	rotas.main = self
+	essencias.main = self
 	var args := OS.get_cmdline_user_args()
 	var di := args.find("--demo")
 	if di >= 0:
@@ -172,13 +187,21 @@ func _ready() -> void:
 	var fi := args.find("--floor")
 	if fi >= 0 and fi + 1 < args.size():
 		floor_num = maxi(1, int(args[fi + 1]))
+	var ti := args.find("--segundos")
+	if ti >= 0:
+		demo_fim = float(args[ti + 1])
 	var ri := args.find("--race")
 	if ri >= 0 and ri + 1 < args.size():
 		demo_race = args[ri + 1]
 	var si := args.find("--start")
 	if si >= 0 and si + 1 < args.size():
 		demo_start = args[si + 1]
+	_load_settings()
+	saber.abrir()
+	best_floor = int(saber.dados["recorde"])
 	if demo:
+		diff["dano_recebido"] = 0.3
+		saber.ligado = false
 		settings["ai_mode"] = "local"
 		settings["tutorial"] = args.has("--tips")
 		demo_night = args.has("--night")
@@ -193,20 +216,22 @@ func _ready() -> void:
 	city.visible = false
 	add_child(city)
 
+	# a cidade e os personagens 2D continuam sendo a regra (paredes, distâncias);
+	# quem aparece na tela é o mundo 3D
 	world = Node2D.new()
-	world.y_sort_enabled = true
+	world.visible = false
 	add_child(world)
 
-	camera = Camera2D.new()
-	camera.position_smoothing_enabled = true
-	camera.position_smoothing_speed = 8.0
-	add_child(camera)
-	camera.make_current()
-
-	darkness = DarknessScript.new()
-	darkness.main = self
-	add_child(darkness)
-	darkness.build()
+	mundo = MundoScript.new()
+	mundo.main = self
+	add_child(mundo)
+	som = SomScript.new()
+	add_child(som)
+	covil = CovilScript.new()
+	covil.main = self
+	covil.acabou.connect(_on_luta_acabou)
+	add_child(covil)
+	_aplicar_opcoes()
 
 	var hud_layer := CanvasLayer.new()
 	hud_layer.layer = 3
@@ -245,10 +270,6 @@ func _ready() -> void:
 	notebook.build()
 	notebook.closed.connect(close_notebook)
 
-	canvas_mod = CanvasModulate.new()
-	canvas_mod.color = Color.WHITE
-	add_child(canvas_mod)
-
 	dialogue = DialogueScript.new()
 	dialogue.main = self
 	add_child(dialogue)
@@ -270,38 +291,63 @@ func _ready() -> void:
 		_demo_quick_start()
 	elif skip_title:
 		skip_title = false
-		_open_config()
+		_menu_titulo()
 
 
 # ---------------------------------------------------------------- configurações salvas
 
 func _load_settings() -> void:
-	diff = W.DIFF_PRESETS[W.DIFF_PRESETS.size() - 1].duplicate()
+	diff = W.DIFF_PRESETS[0].duplicate()
 	diff.erase("name")
+	diff.erase("desc")
 	var cfg := ConfigFile.new()
 	if cfg.load(CONFIG_PATH) != OK:
 		return
 	for k in W.DIFF_KEYS:
-		diff[k] = float(cfg.get_value("dificuldade", k, diff[k]))
+		diff[k] = clampf(float(cfg.get_value("ajudas", k, diff[k])), W.DIFF_INFO[k]["min"], W.DIFF_INFO[k]["max"])
+	for k in W.DIFF_FLAGS:
+		diff[k] = bool(cfg.get_value("ajudas", k, false))
+	for k in OPCOES:
+		settings[k] = cfg.get_value("jogo", k, settings[k])
 	settings["ai_mode"] = cfg.get_value("ia", "modo", "local")
 	settings["model"] = cfg.get_value("ia", "modelo", "claude-opus-5-5")
 	settings["remember_key"] = bool(cfg.get_value("ia", "lembrar", false))
-	settings["tutorial"] = bool(cfg.get_value("jogo", "tutorial", true))
 	settings["api_key"] = cfg.get_value("ia", "chave", "") if settings["remember_key"] else ""
 
 
+const OPCOES := ["tutorial", "musica", "efeitos", "tremor", "clarao", "brilho", "avisos_reforcados"]
+
+
 func _save_settings() -> void:
+	_aplicar_opcoes()
 	if demo:
 		return
 	var cfg := ConfigFile.new()
 	for k in W.DIFF_KEYS:
-		cfg.set_value("dificuldade", k, diff[k])
+		cfg.set_value("ajudas", k, diff[k])
+	for k in W.DIFF_FLAGS:
+		cfg.set_value("ajudas", k, diff[k])
+	for k in OPCOES:
+		cfg.set_value("jogo", k, settings[k])
 	cfg.set_value("ia", "modo", settings["ai_mode"])
 	cfg.set_value("ia", "modelo", settings["model"])
 	cfg.set_value("ia", "lembrar", settings["remember_key"])
-	cfg.set_value("jogo", "tutorial", settings["tutorial"])
 	cfg.set_value("ia", "chave", settings["api_key"] if settings["remember_key"] else "")
 	cfg.save(CONFIG_PATH)
+
+
+func _aplicar_opcoes() -> void:
+	mundo.forca_tremor = float(settings["tremor"])
+	mundo.clarao = bool(settings["clarao"])
+	mundo.brilho = float(settings["brilho"])
+	mundo.reforcar = bool(settings["avisos_reforcados"])
+	som.volumes(float(settings["musica"]), float(settings["efeitos"]))
+	if covil.ativo():      # ajuda mudada no meio da luta já vale
+		covil.c.ajuda["dano"] = float(diff["dano_recebido"])
+		covil.c.ajuda["preparo"] = float(diff["preparo_mult"])
+		covil.c.ajuda["janela"] = float(diff["janela_esquiva_extra_s"])
+		covil.ajudado = covil.ajudado or com_ajuda()
+		Engine.time_scale = float(diff["velocidade_jogo"])
 
 
 func difficulty_name() -> String:
@@ -310,9 +356,18 @@ func difficulty_name() -> String:
 		for k in W.DIFF_KEYS:
 			if absf(float(p[k]) - float(diff[k])) > 0.01:
 				same = false
+		for k in W.DIFF_FLAGS:
+			if bool(p[k]) != bool(diff[k]):
+				same = false
 		if same:
 			return p["name"]
-	return "Personalizada"
+	return "Do seu jeito"
+
+
+## Alguma ajuda de luta ligada? (só para anotar no bestiário; nada é proibido)
+func com_ajuda() -> bool:
+	return float(diff["dano_recebido"]) < 1.0 or float(diff["velocidade_jogo"]) < 1.0 or float(diff["preparo_mult"]) > 1.0 \
+		or float(diff["janela_esquiva_extra_s"]) > 0.0 or float(diff["frascos"]) > 3.0 or bool(diff["mira_assistida"])
 
 
 # ---------------------------------------------------------------- entrada
@@ -330,6 +385,12 @@ func _setup_input() -> void:
 	_add_keys("skill_e", [KEY_E])
 	_add_keys("memory", [KEY_F])
 	_add_keys("interact", [KEY_E])
+	_add_keys("devagar", [KEY_CTRL])
+	_add_keys("frasco", [KEY_C, KEY_R])
+	_add_keys("eco1", [KEY_1, KEY_KP_1])
+	_add_keys("eco2", [KEY_2, KEY_KP_2])
+	_add_keys("eco3", [KEY_3, KEY_KP_3])
+	_add_keys("pesado", [KEY_K])
 
 
 ## Liga/desliga o modo celular. Com toque, o clique "emulado" do dedo não pode
@@ -399,7 +460,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if key_down and key.keycode == KEY_H:
 				open_guide("title")
 			elif accept:
-				_open_config()
+				_menu_titulo()
 		"dead":
 			if accept and Time.get_ticks_msec() - death_time > 1200:
 				skip_title = true
@@ -413,26 +474,20 @@ func _unhandled_input(event: InputEvent) -> void:
 					_pick_option(idx)
 		"playing":
 			if esc:
-				if mode == "training":
-					_training_menu()
-				else:
-					state = "paused"
-			elif key_down and key.keycode == KEY_N and not hunted:
+				_menu_pausa()
+			elif key_down and key.keycode == KEY_N and mode != "covil":
 				open_notebook()
-			elif key_down and key.keycode == KEY_H:
+			elif key_down and key.keycode == KEY_H and mode != "covil":
 				open_guide("playing")
-			elif event.is_action_pressed("interact") and mode in ["city", "labyrinth"] and (mode == "labyrinth" or not hunted):
+			elif event.is_action_pressed("memory"):
+				use_memory()
+			elif event.is_action_pressed("interact") and mode != "covil":
 				_interact()
-		"paused":
-			if key_down and key.keycode == KEY_H:
-				open_guide("paused")
-			elif esc or accept:
-				state = "playing"
 
 
 # ---------------------------------------------------------------- tutorial e guia
 
-const TOUCH_CONTROLS := "Joystick (toque e arraste no lado esquerdo da tela): andar. Você mira para onde anda.\nATQ: atacar (vira sozinho para o inimigo mais perto)\nESQ: esquivar\nQ: habilidade 1  ·  E: habilidade 2 (barra cheia)\nF: Memória do Jogador (só no Labirinto)\n\nNa cidade:\nE: conversar / entrar em prédios\nN (canto de cima): abrir seu caderno (se tiver um)\nII (canto de cima): pausa (no treino: sair)\n? (canto de cima): este guia\nNos menus, toque na opção. Texto longo: arraste para rolar."
+const TOUCH_CONTROLS := "Joystick (toque e arraste no lado esquerdo da tela): andar. Pouco dedo anda devagar.\nATQ: golpe leve; segure para o golpe pesado\nESQ: esquivar\nFrasco: beber\nQ e E: habilidades da sua raça\n1, 2 e 3: poderes das essências\nPerto do monstro, seus golpes já saem na direção dele.\n\nFora das lutas:\nE: conversar, entrar, agir\nF: Memória do Jogador (só no Labirinto)\nN: caderno  ·  II: pausa  ·  ?: este guia\nNos menus, toque na opção. Texto longo: arraste para rolar."
 
 ## No celular, troca as instruções de teclado pelas de toque.
 const TOUCH_WORDS := [
@@ -441,9 +496,11 @@ const TOUCH_WORDS := [
 	["aperte E", "toque no botão E"],
 	["Digite o que quiser e aperte ENTER", "Toque no campo, digite o que quiser e toque em Falar"],
 	["Aperte ESC para sair do treino.", "Toque no botão II para sair do treino."],
-	["Clique para atacar, Espaço para esquivar, Q e E para as habilidades.", "ATQ ataca, ESQ esquiva, Q e E são as habilidades."],
+	["Clique bate; segurar o clique dá um golpe pesado", "ATQ bate; segurar ATQ dá um golpe pesado"],
+	["esquive (Espaço)", "esquive (botão ESQ)"],
+	["C bebe um frasco", "O botão Frasco bebe um frasco"],
+	["ESC, Ajudas e opções", "Botão II, Ajudas e opções"],
 	["ESC fecha a conversa.", "O botão Sair fecha a conversa."],
-	["Lute (clique, Q, E)", "Lute (ATQ, Q, E)"],
 	["F usa a Memória", "O botão F usa a Memória"],
 	["Memória (F)", "Memória (botão F)"],
 	["H abre o guia completo", "O botão ? abre o guia completo"],
@@ -480,8 +537,8 @@ func _show_tip(id: String) -> void:
 
 
 func _kit_text() -> String:
-	var rd: Dictionary = player.rd
-	return "Q %s (custa %d de %s)  ·  E %s (barra cheia)\n%s" % [rd["q"], int(player.q_cost), rd["resource"], rd["e"], String(rd["desc"]).split("\n")[0]]
+	var hb: Dictionary = Armas.HABILIDADES[player.race]
+	return "Q %s (custa %d de %s)  ·  E %s (barra cheia)\n%s" % [hb["q"]["nome"], int(player.rd["q_cost"]), player.rd["resource"], hb["e"]["nome"], String(player.rd["desc"]).split("\n")[0]]
 
 
 func _tips_off() -> void:
@@ -500,6 +557,7 @@ func open_guide(back: String, page := 0) -> void:
 	var gtext: String = g["text"]
 	if touch_mode and String(g["title"]).ends_with("CONTROLES"):
 		gtext = TOUCH_CONTROLS
+	som.tocar("clique", 0.5)
 	open_menu("COMO JOGAR  ·  %d/%d" % [guide_page + 1, W.GUIDE.size()], "%s\n\n%s" % [g["title"], touch_text(gtext)], [
 		["Próxima página  »", func(): open_guide(guide_return, guide_page + 1), not last],
 		["«  Página anterior", func(): open_guide(guide_return, guide_page - 1), guide_page > 0],
@@ -510,7 +568,13 @@ func open_guide(back: String, page := 0) -> void:
 func _close_guide() -> void:
 	menu_layer.visible = false
 	current_options = []
-	state = guide_return
+	match guide_return:
+		"menu_titulo":
+			_menu_titulo()
+		"paused":
+			_menu_pausa()
+		_:
+			state = guide_return
 
 
 # ---------------------------------------------------------------- sensações (no lugar de números)
@@ -625,50 +689,6 @@ func _update_clock(delta: float) -> void:
 			tip("portal")
 
 
-func _update_daylight() -> void:
-	if mode != "city":
-		canvas_mod.color = Color.WHITE
-		return
-	var h := hour()
-	# a escuridão de verdade vem da camada de escuridão; aqui é só o tom do céu
-	var night := Color(0.85, 0.88, 1.0)
-	var dusk := Color(1.0, 0.82, 0.68)
-	var col := Color.WHITE
-	if h < 5.0 or h >= 20.0:
-		col = night
-	elif h < 7.0:
-		col = night.lerp(dusk, (h - 5.0) / 2.0)
-	elif h < 8.0:
-		col = dusk.lerp(Color.WHITE, h - 7.0)
-	elif h >= 18.0:
-		col = Color.WHITE.lerp(dusk, clampf(h - 18.0, 0.0, 1.0)).lerp(night, clampf(h - 19.0, 0.0, 1.0))
-	canvas_mod.color = col
-
-
-## Luzes do lugar: [posição no mundo, raio]. Usadas pela camada de escuridão.
-func light_sources() -> Array:
-	var out: Array = []
-	var t := Time.get_ticks_msec() * 0.001
-	if mode == "labyrinth":
-		for tp in torches:
-			out.append([tp + Vector2(0, -8), 200.0 + sin(t * 9.0 + tp.x) * 7.0])
-		for p in get_tree().get_nodes_in_group("portal"):
-			out.append([p.global_position, 180.0])
-		for k in get_tree().get_nodes_in_group("pickups"):
-			out.append([k.global_position, 60.0, false])   # brilho fraco: não ofusca
-	elif mode == "city" and city != null:
-		for d in city.doors:
-			var dp: Vector2 = d["pos"]
-			out.append([dp + Vector2(30, -34), 150.0 + sin(t * 7.0 + dp.x) * 5.0])
-		if portal_open():
-			out.append([city.gate_pos, 280.0])
-		for b in W.BUILDINGS:
-			if b["id"] == "enclave_barbaro":
-				var br: Rect2 = CityScript.building_rect(b)
-				out.append([Vector2(br.get_center().x, br.position.y + 96), 170.0 + sin(t * 11.0) * 8.0])
-	return out
-
-
 # ---------------------------------------------------------------- caderno
 
 func open_notebook() -> void:
@@ -740,21 +760,25 @@ func leave_party(id: String) -> void:
 
 func _spawn_companions() -> void:
 	for i in party.size():
-		var c: Dictionary = party[i]
-		if float(c["hp"]) <= 0.0:
-			continue
-		var a = AllyScript.new()
-		a.main = self
-		a.owner_player = player
-		a.kind = "companion"
-		a.comp = c
-		a.orbit = TAU * float(i) / maxf(1.0, party.size()) + 0.8
-		a.position = player.global_position + Vector2.from_angle(a.orbit) * 60.0
-		world.add_child(a)
+		if float(party[i]["hp"]) > 0.0:
+			_por_companheiro(party[i], player.global_position + Vector2.from_angle(TAU * i / 2.0 + 0.8) * 50.0, TAU * i / 2.0 + 0.8)
+
+
+func _por_companheiro(c: Dictionary, pos: Vector2, orbita: float) -> void:
+	var a = AllyScript.new()
+	a.main = self
+	a.owner_player = player
+	a.comp = c
+	a.orbit = orbita
+	a.position = pos
+	world.add_child(a)
 
 
 func on_companion_died(c: Dictionary) -> void:
 	party.erase(c)
+	for a in get_tree().get_nodes_in_group("companions"):
+		if a.comp["id"] == c["id"]:
+			a.queue_free()
 	if not bool(c.get("merc", false)):
 		dead_npcs[c["id"]] = true
 	show_message("%s caiu. O Labirinto não devolve os mortos." % c["name"])
@@ -781,7 +805,10 @@ func _comp_health(c: Dictionary) -> String:
 
 # ---------------------------------------------------------------- fluxo de telas
 
-func _open_config() -> void:
+func _open_config(volta := "nova") -> void:
+	config_volta = volta
+	menu_layer.visible = false
+	current_options = []
 	state = "config"
 	_show_screen("config")
 
@@ -800,31 +827,133 @@ func _show_screen(kind: String) -> void:
 
 
 func _on_screen_finished(kind: String, value: String) -> void:
+	som.tocar("clique")
 	if kind == "config":
-		if value == "back":
-			screens.queue_free()
-			screens = null
-			state = "title"
-			return
-		_save_settings()
-		state = "race"
-		_show_screen("race")
+		if value == "ok":
+			_save_settings()
+			if config_volta == "nova":
+				state = "race"
+				_show_screen("race")
+				return
+		screens.queue_free()
+		screens = null
+		if config_volta == "paused":
+			_menu_pausa()
+		else:
+			_menu_titulo()
 	elif kind == "race":
 		if value == "back":
 			_open_config()
 			return
 		screens.queue_free()
 		screens = null
+		saber.apagar_partida()
 		_new_game(value)
 		_start_intro()
 
 
+func _menu_titulo() -> void:
+	mode = "none"
+	mundo.apagar()
+	som.tocar_musica("musica_cidade")
+	var d: Dictionary = saber.ler_partida() if saber.tem_partida() else {}
+	var txt := "Você jogou \"Abismo Eterno\" por anos. Ao abrir os olhos, estava dentro dele, no corpo de outra pessoa.\n\nRecorde: andar %d  ·  Mortes: %d  ·  Finais: %d de %d" % [best_floor, int(saber.dados["mortes"]), saber.dados["finais"].size(), Rotas.FINAIS.size()]
+	var nova := "Nova expedição"
+	if not d.is_empty():
+		txt += "\n\nPartida em andamento: %s, %s, andar %d." % [d["nome"], W.RACES[d["raca"]]["name"], int(d["andar"])]
+		nova = "Nova expedição (apaga a partida atual)"
+	open_menu("LABIRINTO DO BÁRBARO", txt, [
+		["Continuar", continuar, not d.is_empty()],
+		[nova, _open_config.bind("nova")],
+		["Bestiário", essencias.bestiario.bind(_menu_titulo)],
+		["Ajudas e opções", _open_config.bind("title")],
+		["Como jogar", open_guide.bind("menu_titulo")],
+		["Créditos", _creditos],
+		["Voltar", _voltar_titulo]])
+
+
+func _voltar_titulo() -> void:
+	menu_layer.visible = false
+	current_options = []
+	state = "title"
+
+
+func _creditos() -> void:
+	open_menu("CRÉDITOS", "Labirinto do Bárbaro é um jogo gratuito: sem compras, sem anúncios, sem pacotes.\n\nInspirado na leitura de histórias coreanas de fantasia em que alguém acorda dentro do jogo que mais jogou.\n\nCriado por anjus-crypto.\n\nModelos, texturas, sons e músicas gerados por código deste projeto.\nFeito com Godot Engine (godotengine.org/license).", [["Voltar", _menu_titulo]])
+
+
+func _menu_pausa() -> void:
+	var l := ["%s  ·  %s" % [char_name, player.rd["name"]], ""]
+	l.append("Dentro do Labirinto. Lá fora, o tempo está parado." if mode in ["labyrinth", "covil"] else "Dia %d, %s." % [day_number(), period_name()])
+	l.append(health_feel())
+	l.append(mastery_feel())
+	l.append(suspicion_feel())
+	l.append(story.reputation_feel())
+	l.append(party_text())
+	if rotas.texto_rota() != "":
+		l.append(rotas.texto_rota())
+	l.append("\nDificuldade: %s" % difficulty_name())
+	var ops := []
+	if mode == "training":
+		ops.append(["Deixar o Campo de Treino", _leave_training])
+	if mode == "covil" and covil.c != null and covil.c.treino:
+		ops.append(["Desistir desta luta", _desistir])
+	if mode != "covil":
+		ops.append(["Essências no corpo", essencias.abrir.bind(_menu_pausa, false)])
+	ops.append(["Bestiário", essencias.bestiario.bind(_menu_pausa)])
+	ops.append(["Ajudas e opções", _open_config.bind("paused")])
+	ops.append(["Como jogar", open_guide.bind("paused")])
+	ops.append(["Salvar e ir para a tela inicial", _ir_ao_titulo])
+	ops.append(["Abandonar esta vida", _abandonar])
+	ops.append(["Voltar ao jogo", close_menu])
+	open_menu("PAUSA", "\n".join(l), ops)
+
+
+func _desistir() -> void:
+	close_menu()
+	_on_luta_acabou("perdeu")
+
+
+func _ir_ao_titulo() -> void:
+	salvar()
+	Engine.time_scale = 1.0
+	skip_title = true
+	get_tree().reload_current_scene()
+
+
+func _abandonar() -> void:
+	open_menu("ABANDONAR ESTA VIDA?", "%s deixa de existir. O bestiário e as páginas que você achou ficam.\n\nIsso não tem volta." % char_name,
+		[["Abandonar", _abandonar_mesmo], ["Voltar", _menu_pausa]])
+
+
+func _abandonar_mesmo() -> void:
+	saber.apagar_partida()
+	mode = "none"
+	Engine.time_scale = 1.0
+	skip_title = true
+	get_tree().reload_current_scene()
+
+
 func _new_game(race_id: String) -> void:
+	ficha = Ficha.new()
+	player.growth = []
+	player.camp_bonus = {}
+	player.mastery = 0.0
+	player.mastery_note = 0
 	player.set_race(race_id)
 	player.visible = false
 	player.stones = 20
+	ficha.frascos = frascos_por_andar()
 	suspicion = 0.0
+	hunted = false
+	pending_hunt = false
 	kills = 0
+	forja_grau = 0
+	armadura_grau = 0
+	pendentes = []
+	luta_salva = {}
+	covis = []
+	acampado = false
 	clock = W.START_CLOCK
 	next_open = W.FIRST_OPEN
 	bells = {}
@@ -834,7 +963,103 @@ func _new_game(race_id: String) -> void:
 	dead_npcs = {}
 	story = StoryScript.new()
 	story.main = self
+	rotas = Rotas.new()
+	rotas.main = self
 	_assign_secrets()
+
+
+func frascos_por_andar() -> int:
+	return int(diff["frascos"]) + int(player.atributos().get("frasco", 0.0))
+
+
+# ---------------------------------------------------------------- partida salva
+
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT] and is_node_ready():
+		salvar()
+
+
+func salvar() -> void:
+	if not saber.ligado or state == "dead" or player.hp <= 0.0 or not (mode in ["city", "labyrinth", "training", "covil"]) or (mode == "covil" and luta_modo == "intro"):
+		return
+	var lugar := "acampamento" if acampado else "labirinto" if mode == "labyrinth" or (mode == "covil" and luta_modo == "labyrinth") else "cidade"
+	var cv := []
+	for c in covis:
+		cv.append({"especie": c["especie"], "cel": [c["cel"].x, c["cel"].y], "guardiao": c["guardiao"], "vencido": c["vencido"], "semente": c["semente"], "lembrado": c["lembrado"]})
+	var arm := []
+	if maze != null:
+		for tr in maze.traps:
+			arm.append([tr["found"], tr["used"]])
+	var pos: Vector2 = player.global_position
+	saber.gravar_partida({"raca": player.race, "nome": char_name, "primeiro": char_first, "andar": floor_num, "local": lugar, "pos": [pos.x, pos.y],
+		"clock": clock, "next_open": next_open, "entry_clock": entry_clock, "bells": bells,
+		"hp": player.hp, "pedras": player.stones, "growth": player.growth, "bonus": player.camp_bonus, "maestria": player.mastery, "ficha": ficha.salvar(),
+		"forja": forja_grau, "armadura": armadura_grau, "frascos_extra": frascos_extra, "kills": kills,
+		"semente": str(floor_seed), "covis": cv, "armadilhas": arm, "limpo": floor_cleared, "idos": explorers_idos, "alarme": alarme, "memoria": memory_charges, "memoria_extra": memory_bonus,
+		"camps": camps, "cacou": cacou, "pendentes": pendentes, "luta": luta_salva,
+		"suspeita": suspicion, "cacado": hunted or pending_hunt, "segredos": npc_secret, "npcs": npc_memory, "mortos": dead_npcs, "grupo": party, "cidade": city_flags,
+		"reputacao": story.reputation, "pistas": story.clues, "feitos": story.done, "rotas": rotas.salvar(), "tem_caderno": has_notebook, "caderno": notebook_text, "dicas": tut_seen})
+
+
+func continuar() -> void:
+	var d: Dictionary = saber.ler_partida()
+	if d.is_empty() or not W.RACES.has(d["raca"]):
+		_menu_titulo()
+		return
+	_new_game(d["raca"])
+	char_name = d["nome"]
+	char_first = d["primeiro"]
+	name_known = true
+	floor_num = int(d["andar"])
+	clock = float(d["clock"])
+	next_open = float(d["next_open"])
+	entry_clock = float(d["entry_clock"])
+	bells = d["bells"]
+	ficha.carregar(d["ficha"])
+	player.stones = int(d["pedras"])
+	player.growth = d["growth"]
+	player.camp_bonus = d["bonus"]
+	player.mastery = float(d["maestria"])
+	player.mastery_note = int(player.mastery / 10.0)
+	player.recalc()
+	player.hp = clampf(float(d["hp"]), 1.0, player.max_hp)
+	forja_grau = int(d["forja"])
+	armadura_grau = int(d["armadura"])
+	frascos_extra = int(d["frascos_extra"])
+	kills = int(d["kills"])
+	camps = int(d["camps"])
+	suspicion = float(d["suspeita"])
+	npc_secret = d["segredos"]
+	npc_memory = d["npcs"]
+	dead_npcs = d["mortos"]
+	party = d["grupo"]
+	story.reputation = int(d["reputacao"])
+	story.clues = d["pistas"]
+	story.done = d["feitos"]
+	rotas.carregar(d["rotas"])
+	has_notebook = bool(d["tem_caderno"])
+	notebook_text = d["caderno"]
+	tut_seen = d.get("dicas", {})
+	memory_bonus = int(d["memoria_extra"])
+	var frascos: int = ficha.frascos
+	if d["local"] == "cidade":
+		_enter_city(Vector2(d["pos"][0], d["pos"][1]))
+		ficha.frascos = frascos
+		city_flags = d["cidade"]
+	else:
+		floor_seed = int(d["semente"])
+		_enter_labyrinth(d)
+		ficha.frascos = frascos
+	pendentes = d["pendentes"]
+	luta_salva = d["luta"]
+	pending_hunt = bool(d["cacado"])
+	if not luta_salva.is_empty() and int(luta_salva["i"]) < covis.size():
+		_lutar_covil(covis[int(luta_salva["i"])])
+	elif not pendentes.is_empty():
+		_proximo_pendente(_open_camp if d["local"] == "acampamento" else _depois_da_luta)
+	elif d["local"] == "acampamento":
+		cacou = bool(d["cacou"])
+		_open_camp()
 
 
 func _assign_secrets() -> void:
@@ -844,7 +1069,7 @@ func _assign_secrets() -> void:
 		npc_secret[id] = W.NPCS[id]["fixed"]
 	var pool: Array = W.SECRET_POOL.duplicate()
 	pool.shuffle()
-	var hunters := 1 + (1 if diff["suspicion"] >= 1.7 else 0) + (1 if diff["suspicion"] >= 2.5 else 0)
+	var hunters := 2 if float(diff["desconfianca"]) >= 0.95 else 1
 	for i in 2:
 		npc_secret[pool.pop_back()] = "espirito"
 	for i in hunters:
@@ -859,6 +1084,8 @@ func _awaken() -> Dictionary:
 
 func _start_intro() -> void:
 	mode = "intro"
+	mundo.apagar()
+	som.tocar_musica("musica_labirinto")
 	_gen_names()
 	intro_actions = 0
 	intro_clues = []
@@ -867,7 +1094,7 @@ func _start_intro() -> void:
 	var a := _awaken()
 	open_menu("DESPERTAR",
 		"Sua última lembrança: a tela do computador às três da manhã, o chefe final de \"Abismo Eterno\"... e então, escuridão.\n\nVocê acorda em %s.\n%s\n\nVocê está DENTRO do jogo. Neste mundo, quem vem de fora é chamado de espírito maligno e acaba na guilhotina. Ninguém pode perceber que o dono deste corpo não está mais aqui." % [a["place"], a["body"]],
-		[["Respirar fundo e se levantar", _intro_page2]])
+		[["Respirar fundo e se levantar", rotas.abrir_cena]])
 
 
 func _intro_page2() -> void:
@@ -1045,24 +1272,16 @@ func _clear_world() -> void:
 			c.queue_free()
 	pillars.clear()
 	maze = null
-	boss = null
 	chest = null
 	interact_target = null
-
-
-func _set_camera_limits(r: Rect2) -> void:
-	camera.limit_left = int(r.position.x)
-	camera.limit_top = int(r.position.y)
-	camera.limit_right = int(r.end.x)
-	camera.limit_bottom = int(r.end.y)
+	covis = []
+	acampado = false
 
 
 func _place_player(pos: Vector2) -> void:
 	player.global_position = pos
 	player.velocity = Vector2.ZERO
 	player.visible = true
-	camera.global_position = pos
-	camera.reset_smoothing()
 
 
 func _enter_city_start() -> void:
@@ -1071,7 +1290,9 @@ func _enter_city_start() -> void:
 	var pos := Vector2(1350, 1200)
 	for b in W.BUILDINGS:
 		if b["id"] == start:
-			pos = CityScript.door_point(b) + Vector2(0, 30)
+			pos = CityScript.door_point(b) + Vector2(-85, 45)     # ao lado de quem mora ali
+	if W.BUILDINGS.any(func(b): return Rect2(CityScript.cell_origin(b["cell"]) + b["rect"].position, b["rect"].size).grow(18.0).has_point(pos)):
+		pos += Vector2(85, 0)
 	_enter_city(pos)
 	show_message("VELGARD")
 
@@ -1081,10 +1302,8 @@ func _enter_city(pos := Vector2.ZERO) -> void:
 	_clear_world()
 	mode = "city"
 	city_flags = {}
-	city.visible = true
 	city.build()
 	arena = Rect2(Vector2.ZERO, city.size)
-	_set_camera_limits(arena.grow(city.GREAT_WALL))
 	if pos == Vector2.ZERO:
 		pos = city.gate_pos + Vector2(0, 130)
 	_place_player(pos)
@@ -1097,58 +1316,51 @@ func _enter_city(pos := Vector2.ZERO) -> void:
 		n.npc_id = id
 		n.position = CityScript.cell_origin(info["cell"]) + info["pos"]
 		world.add_child(n)
-	queue_redraw()
+	mundo.cidade()
+	som.tocar_musica("musica_cidade")
+	ficha.frascos = frascos_por_andar()
 	state = "playing"
 	tip("cidade")
-	if pending_hunt:
-		pending_hunt = false
-		_trigger_hunt()
+	salvar()
 
 
-func _enter_labyrinth() -> void:
+func _enter_labyrinth(salvo := {}) -> void:
 	close_menu()
 	mode = "labyrinth"
-	city.visible = false
-	_build_floor()
+	_build_floor(salvo)
+	mundo.labirinto(floor_num)
+	som.tocar_musica("musica_labirinto")
 	state = "playing"
-	show_message("FENDA - ANDAR %d" % floor_num if is_boss_floor() else "ANDAR %d" % floor_num)
+	if salvo.is_empty():
+		show_message("FENDA - ANDAR %d" % floor_num if is_boss_floor() else "ANDAR %d" % floor_num)
+		salvar()
 	tip("labirinto")
-	if pending_hunt:
-		pending_hunt = false
-		_trigger_hunt()
+	if is_boss_floor():
+		tip("guardiao")
 
 
 func _enter_training() -> void:
 	close_menu()
 	_clear_world()
 	mode = "training"
-	city.visible = false
 	arena = Rect2(WALL, WALL, TRAIN_W - WALL * 2.0, TRAIN_H - WALL * 2.0)
 	_make_room_walls(TRAIN_W, TRAIN_H)
-	_set_camera_limits(Rect2(0, 0, TRAIN_W, TRAIN_H))
 	_place_player(Vector2(TRAIN_W, TRAIN_H) / 2.0)
 	floor_seed = 99
 	story.reset_rune()
-	train_timer = 1.0
-	queue_redraw()
+	mundo.treino()
+	som.tocar_musica("musica_cidade")
 	state = "playing"
-	show_message("COMBATE SIMULADO")
+	show_message("CAMPO DE TREINO")
 	tip("treino")
 
 
 func _leave_training() -> void:
-	player.hp = player.max_hp
 	var pos := Vector2.ZERO
 	for b in W.BUILDINGS:
 		if b["id"] == "treino":
 			pos = CityScript.door_point(b) + Vector2(0, 30)
 	_enter_city(pos)
-
-
-func _training_menu() -> void:
-	open_menu("CAMPO DE TREINO",
-		"%s\n\nFenrik: \"O combate simulado te leva até a metade do caminho. O resto, só sangrando dentro do Portal!\"" % mastery_feel(),
-		[["Continuar treinando", close_menu], ["Sair do treino", _leave_training]])
 
 
 func _make_room_walls(w: float, h: float) -> void:
@@ -1162,13 +1374,16 @@ func is_boss_floor() -> bool:
 	return floor_num % BOSS_EVERY == 0 or floor_num == StoryScript.FINAL_FLOOR
 
 
-func _build_floor() -> void:
+## salvo: partida carregada; o mesmo andar volta igual (a semente refaz as paredes).
+func _build_floor(salvo := {}) -> void:
 	_clear_world()
-	floor_seed = rng.randi()
+	if salvo.is_empty():
+		rng.randomize()
+		floor_seed = rng.randi()
+	rng.seed = floor_seed
 	var full := MazeScript.size() + Vector2(WALL, WALL) * 2.0
 	arena = Rect2(Vector2(WALL, WALL), MazeScript.size())
 	_make_room_walls(full.x, full.y)
-	_set_camera_limits(Rect2(Vector2.ZERO, full))
 
 	maze = MazeScript.new()
 	maze.build(rng, arena.position)
@@ -1179,31 +1394,81 @@ func _build_floor() -> void:
 
 	# poucas tochas: o resto é escuro
 	torches.clear()
-	if floor_num == 1:
-		# primeiro andar: tochas só no centro
-		var c := arena.get_center()
-		for off in [Vector2(-150, -150), Vector2(150, -150), Vector2(-150, 150), Vector2(150, 150), Vector2(0, -230), Vector2(0, 230)]:
-			torches.append(c + off)
-	else:
-		for p in pillars:
-			if p.size.x > p.size.y and rng.randf() < 0.3:
-				torches.append(Vector2(p.get_center().x, p.end.y + 4))
-		var tx := 200.0
-		while tx < full.x - 100.0:
-			torches.append(Vector2(tx, WALL - 6))
-			tx += 480.0
+	for p in pillars:
+		if p.size.x > p.size.y and rng.randf() < 0.3:
+			torches.append(Vector2(p.get_center().x, p.end.y + 4))
+	var tx := 200.0
+	while tx < full.x - 100.0:
+		torches.append(Vector2(tx, WALL - 6))
+		tx += 480.0
 
-	_place_player(maze.center(maze.start))
+	_sortear_covis()
+	floor_cleared = false
+	explorers_idos = []
+	alarme = false
+	cacou = false
+	if salvo.is_empty():
+		memory_charges = 1 + memory_bonus
+		memory_bonus = 0
+		ficha.frascos = frascos_por_andar() + frascos_extra
+		frascos_extra = 0
+		_place_player(maze.center(maze.start))
+	else:
+		covis = []
+		for c in salvo["covis"]:
+			covis.append(_novo_covil(c["especie"], Vector2i(int(c["cel"][0]), int(c["cel"][1])), c["guardiao"], c["vencido"], int(c["semente"]), c["lembrado"]))
+		for i in mini(maze.traps.size(), salvo["armadilhas"].size()):
+			maze.traps[i]["found"] = salvo["armadilhas"][i][0]
+			maze.traps[i]["used"] = salvo["armadilhas"][i][1]
+		explorers_idos = salvo["idos"]
+		alarme = salvo["alarme"]
+		memory_charges = int(salvo["memoria"])
+		_place_player(Vector2(salvo["pos"][0], salvo["pos"][1]))
 	_spawn_companions()
 	story.spawn_explorers()
-	player.new_floor()
-	memory_charges = 1 + memory_bonus
-	memory_bonus = 0
-	floor_cleared = false
-	waves_total = 1 if is_boss_floor() else 2 + int(floor_num / 3.0)
-	waves_spawned = 0
-	wave_timer = 1.5
-	queue_redraw()
+	rng.randomize()
+	if not salvo.is_empty() and salvo["limpo"]:
+		floor_cleared = true
+		_spawn_portal()
+
+
+func _novo_covil(especie: String, cel: Vector2i, guardiao: bool, vencido: bool, semente: int, lembrado: bool) -> Dictionary:
+	return {"especie": especie, "cel": cel, "pos": maze.center(cel) + Vector2(0, -58), "guardiao": guardiao, "vencido": vencido, "semente": semente, "lembrado": lembrado}
+
+
+## Quem mora neste andar. Espécie já vencida não volta na mesma partida, se houver outra.
+func _sortear_covis() -> void:
+	var todos: Array = Catalogo.do_andar(mini(floor_num, StoryScript.FINAL_FLOOR))
+	var guardioes := todos.filter(func(m): return m["guardiao"])
+	var comuns := todos.filter(func(m): return not m["guardiao"] and not ficha.vitorias.has(m["id"]))
+	if comuns.is_empty():
+		comuns = todos.filter(func(m): return not m["guardiao"])
+	var quem := []
+	quem.append(comuns.pop_at(rng.randi() % comuns.size()))
+	if is_boss_floor() and not guardioes.is_empty():
+		quem.append(guardioes[rng.randi() % guardioes.size()])
+	elif floor_num > 1 and not comuns.is_empty():
+		quem.append(comuns[rng.randi() % comuns.size()])
+	# becos longe do começo e longe um do outro; a porta fica na parede de cima
+	var becos: Array = maze.dead_ends().filter(func(c): return not maze.open[c].has(c + Vector2i.UP) and (c - maze.start).length() > 3.0)
+	if becos.size() < quem.size():
+		becos = maze.dead_ends()
+	covis = []
+	for m in quem:
+		var melhor: Vector2i = becos[rng.randi() % becos.size()]
+		for i in 12:
+			var c: Vector2i = becos[rng.randi() % becos.size()]
+			if covis.is_empty() or (c - covis[0]["cel"]).length() > (melhor - covis[0]["cel"]).length():
+				melhor = c
+		becos.erase(melhor)
+		covis.append(_novo_covil(m["id"], melhor, m["guardiao"], false, rng.randi(), false))
+
+
+## O que a porta do covil conta de longe.
+func rastro_de(cv: Dictionary) -> String:
+	if cv["lembrado"] or saber.conhece(cv["especie"]):
+		return Catalogo.monstro(cv["especie"])["nome"]
+	return Catalogo.monstro(cv["especie"])["rastro"]
 
 
 func _make_wall(r: Rect2) -> void:
@@ -1247,17 +1512,12 @@ func restart() -> void:
 # ---------------------------------------------------------------- quadro a quadro
 
 func _process(delta: float) -> void:
-	if is_instance_valid(player) and player.visible:
-		camera.global_position = player.global_position
-	shake_amt = move_toward(shake_amt, 0.0, 30.0 * delta)
-	camera.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake_amt
 	message_t -= delta
 	# o tempo da cidade só corre fora do Labirinto (e não durante menus)
 	if mode in ["city", "training"] and state in ["playing", "chat", "notebook"]:
 		_update_clock(delta)
-	_update_daylight()
-	if mode == "labyrinth":
-		queue_redraw()   # as chamas das tochas tremulam
+	if state == "playing" and mode in ["city", "labyrinth"] and (pending_hunt or hunted or suspicion >= 100.0):
+		_trigger_hunt()
 	if state == "playing" and not tut_queue.is_empty():
 		_show_tip(tut_queue.pop_front())
 	if state == "playing":
@@ -1268,6 +1528,8 @@ func _process(delta: float) -> void:
 				_update_training(delta)
 			"city":
 				_update_city()
+	if mode in ["city", "labyrinth", "training", "covil"] and mundo.visible:
+		mundo.atualizar(delta)
 	if demo:
 		_update_demo(delta)
 	hud.queue_redraw()
@@ -1275,49 +1537,25 @@ func _process(delta: float) -> void:
 
 func _update_floor(delta: float) -> void:
 	maze.update_traps(delta, self)
+	if state != "playing":
+		return
 	interact_target = null
+	for cv in covis:
+		if not cv["vencido"] and cv["pos"].distance_to(player.global_position) < 85.0:
+			interact_target = cv
 	for x in get_tree().get_nodes_in_group("explorers"):
 		if not x.is_queued_for_deletion() and x.global_position.distance_to(player.global_position) < 70.0:
 			interact_target = x
-	var alive := get_tree().get_nodes_in_group("enemies").size()
-	if waves_spawned < waves_total:
-		wave_timer -= delta
-		if wave_timer <= 0.0 or (waves_spawned > 0 and alive <= 1):
-			_spawn_wave()
-	elif alive == 0 and not floor_cleared:
-		floor_cleared = true
-		story.add_reputation(3)
-		if hunted:
-			hunted = false
-			suspicion = 60.0
-			show_message("Você sobreviveu aos caçadores... por enquanto")
-		_spawn_portal()
 
 
 func _update_training(delta: float) -> void:
-	var alive := get_tree().get_nodes_in_group("enemies").size()
-	train_timer -= delta
-	if alive < 4 and train_timer <= 0.0:
-		train_timer = 1.2
-		var kinds := ["rastejante", "rastejante", "arqueiro", "brutamontes"]
-		var lvl := 1 + int(player.mastery / 12.0)
-		var e = spawn_enemy(kinds[rng.randi() % kinds.size()], _random_spawn_pos(30.0), lvl)
-		if e != null:
-			e.dmg *= 0.5
+	interact_target = {"circulo": true} if player.global_position.distance_to(TREINO_CIRCULO) < 95.0 else null
 	story.update_rune(delta)
-	queue_redraw()
 
 
 func _update_city() -> void:
 	var d: Dictionary = city.district_at(player.global_position)
 	district_name = d["name"]
-	if hunted:
-		interact_target = null
-		if get_tree().get_nodes_in_group("enemies").is_empty():
-			hunted = false
-			suspicion = 60.0
-			show_message("Você despistou os caçadores... por enquanto")
-		return
 	var best = null
 	var best_d := 70.0
 	for n in get_tree().get_nodes_in_group("npcs"):
@@ -1337,121 +1575,260 @@ func _update_city() -> void:
 
 
 func interact_label() -> String:
-	if interact_target == null or mode != "city":
+	if not interact_target is Dictionary:
 		return ""
-	if interact_target is Dictionary:
-		if interact_target.has("gate"):
-			return "[E] Portal do Labirinto"
-		return "[E] Entrar: " + String(interact_target["building"]["name"])
-	return ""
+	if interact_target.has("circulo"):
+		return "[E] Chamar uma ilusão"
+	if interact_target.has("especie"):
+		return "[E] Entrar no covil"
+	if interact_target.has("gate"):
+		return "[E] Portal do Labirinto"
+	return "[E] Entrar: " + String(interact_target["building"]["name"])
 
 
 func _interact() -> void:
 	if interact_target == null or not is_instance_valid(interact_target) and not interact_target is Dictionary:
 		return
-	if mode == "labyrinth":
-		story.talk(interact_target)
-		return
+	som.tocar("clique")
 	if interact_target is Dictionary:
-		if interact_target.has("gate"):
+		if interact_target.has("circulo"):
+			_menu_ilusoes()
+		elif interact_target.has("especie"):
+			_porta_covil(interact_target)
+		elif interact_target.has("gate"):
 			_building_action("gate")
 		else:
 			_building_action(interact_target["building"]["action"])
-	elif is_instance_valid(interact_target):
+	elif mode == "labyrinth":
+		story.talk(interact_target)
+	else:
 		open_chat(interact_target.npc_id)
 
 
-# ---------------------------------------------------------------- inimigos, ondas, itens
+# ---------------------------------------------------------------- covis e lutas
 
-func _spawn_wave() -> void:
-	waves_spawned += 1
-	wave_timer = 22.0
-	if is_boss_floor():
-		boss = spawn_enemy("guardiao", _random_spawn_pos(60.0))
-		for i in int(4 * diff["enemy_count"]):
-			spawn_enemy("rastejante", _random_spawn_pos(20.0))
-		show_message("FENDA! O Guardião desperta")
-		tip("guardiao")
+func _porta_covil(cv: Dictionary) -> void:
+	var m: Dictionary = Catalogo.monstro(cv["especie"])
+	var conhece: bool = saber.conhece(cv["especie"])
+	var txt := "Rastro: %s." % m["rastro"]
+	if conhece:
+		txt += "\n\nVocê já viu isto antes, nesta vida ou em outra."
+	if cv["lembrado"]:
+		txt += "\n\nMEMÓRIA: %s" % m["dica"]
+		for p in m["partes"]:
+			if p["fraca"]:
+				txt += "\nPonto fraco: %s." % p["nome"]
+	if cv["guardiao"]:
+		txt += "\n\nO ar pesa. Aqui mora um GUARDIÃO."
+	if alarme:
+		txt += "\n\nO sino da armadilha ainda ecoa: ele está acordado e furioso."
+	txt += "\n\n%s  Frascos: %d.\nDepois de entrar, só um dos dois sai." % [health_feel(), ficha.frascos]
+	open_menu(String(m["nome"]).to_upper() if conhece or cv["lembrado"] else "UM COVIL", txt, [["Entrar", _lutar_covil.bind(cv)], ["Voltar", close_menu]])
+
+
+func _lutar_covil(cv: Dictionary) -> void:
+	luta_salva = {"i": covis.find(cv)}
+	luta_dados = cv
+	_iniciar_luta(Catalogo.monstro(cv["especie"]), "covil", floor_num, int(cv["semente"]), _depois_da_luta, alarme)
+	alarme = false
+	tip("covil")
+
+
+func _iniciar_luta(m: Dictionary, motivo: String, andar: int, semente: int, depois: Callable, fase2 := false) -> void:
+	close_menu()
+	close_chat()
+	luta_modo = mode
+	luta_depois = depois
+	mode = "covil"
+	interact_target = null
+	covil.comecar(m, motivo, andar, semente, fase2)
+	mundo.covil(covil.c, andar)
+	som.tocar_musica("musica_luta")
+	som.tocar("rugido")
+	state = "playing"
+	show_message(String(m["nome"]).to_upper())
+	if motivo in ["covil", "cacar"]:
+		saber.ficha(m["id"])["vistas"] = int(saber.ficha(m["id"])["vistas"]) + 1
+		saber.guardar()
+	salvar()
+
+
+## Fim da luta: anota o que se aprendeu, dá a recompensa e volta para onde estava.
+func _on_luta_acabou(r: String) -> void:
+	var c = covil.c
+	var motivo: String = covil.motivo
+	var id: String = covil.especie
+	var m: Dictionary = c.m.f
+	var ajuda: bool = covil.ajudado
+	if motivo in ["covil", "cacar"]:
+		saber.anotar_golpes(id, c.vistos.keys())
+	if r == "morreu":
+		var golpe: String = c.ultimo_golpe
+		var como := ""
+		for a in m["ataques"]:
+			if a["nome"] == golpe:
+				como = Essencias.COMO.get(a["forma"]["t"], "")
+		causa_morte = {"quem": m["nome"], "nome": golpe, "como": como, "dica": m["dica"]}
+		if motivo in ["covil", "cacar"]:
+			saber.ficha(id)["mortes"] = int(saber.ficha(id)["mortes"]) + 1
+		player.hp = 0.0
+		_on_player_died()      # a cena da luta fica ao fundo da tela de morte
 		return
-	var n := int((4 + floor_num * 2 + waves_spawned) * diff["enemy_count"])
-	for i in n:
-		spawn_enemy(_pick_kind(), _random_spawn_pos(30.0))
-	if waves_spawned > 1:
-		show_message("Onda %d de %d" % [waves_spawned, waves_total])
+	if not c.treino:
+		player.hp = maxf(1.0, c.h.vida)
+		ficha.frascos = c.h.frascos
+	var sem_dano: bool = c.golpes_sofridos == 0
+	covil.encerrar()
+	luta_salva = {}
+	mode = luta_modo
+	match mode:
+		"labyrinth":
+			mundo.labirinto(floor_num)
+			som.tocar_musica("musica_labirinto")
+		"city":
+			mundo.cidade()
+			som.tocar_musica("musica_cidade")
+		"training":
+			mundo.treino()
+			som.tocar_musica("musica_cidade")
+		_:
+			mundo.apagar()
+			som.tocar_musica("musica_labirinto")
+	match motivo:
+		"covil", "cacar":
+			_recompensa(m, sem_dano, ajuda, motivo == "cacar")
+		"cacador":
+			hunted = false
+			pending_hunt = false
+			suspicion = 60.0
+			player.stones += 50
+			_ganhar_vivencia(60)
+			salvar()
+			open_menu("VOCÊ DESPISTOU A ORDEM", "O caçador cai de joelhos e some entre as sombras, deixando a bolsa para trás: 50 pedras.\n\nOs outros vão demorar a mandar alguém. Por enquanto.", [["Continuar", luta_depois]])
+		"duelo":
+			luta_depois.call(r)
+		_:
+			show_message("A ilusão se desfaz" if r == "venceu" else "Você cai, e a ilusão some")
+			state = "playing"
 
 
-func _pick_kind() -> String:
-	var w := {
-		"rastejante": 6.0,
-		"arqueiro": 0.0 if floor_num < 2 else 2.0 + floor_num * 0.3,
-		"brutamontes": 0.0 if floor_num < 2 else 1.0 + floor_num * 0.3,
-	}
-	var total := 0.0
-	for k in w:
-		total += w[k]
-	var r := rng.randf() * total
-	for k in w:
-		r -= w[k]
-		if r <= 0.0:
-			return k
-	return "rastejante"
+func _ganhar_vivencia(v: int) -> String:
+	var antes: int = ficha.espacos()
+	var n: int = ficha.ganhar_vivencia(v)
+	player.recalc()
+	if n == 0:
+		return ""
+	return "\n\nVocê ficou mais forte: +%d de vida, +%d de fôlego." % [5 * n, 3 * n] + ("\nSeu corpo aguenta mais uma essência." if ficha.espacos() > antes else "")
 
 
-func spawn_enemy(kind: String, pos: Vector2, lvl := -1) -> Node:
-	if kind != "guardiao" and kind != "cacador" and get_tree().get_nodes_in_group("enemies").size() >= MAX_ENEMIES:
-		return null
-	var e = EnemyScript.new()
-	e.main = self
-	e.player = player
-	e.setup(kind, floor_num if lvl < 0 else lvl)
-	e.max_hp *= diff["enemy_hp"]
-	e.hp = e.max_hp
-	e.dmg *= diff["enemy_dmg"]
-	e.position = Vector2(clampf(pos.x, arena.position.x + 30, arena.end.x - 30), clampf(pos.y, arena.position.y + 30, arena.end.y - 30))
-	world.add_child(e)
-	return e
+func _recompensa(m: Dictionary, sem_dano: bool, ajuda: bool, repetido: bool) -> void:
+	var id: String = m["id"]
+	kills += 1
+	var bf: Dictionary = saber.ficha(id)
+	bf["ajuda"] = ajuda and (int(bf["vencido"]) == 0 or bool(bf["ajuda"]))
+	bf["vencido"] = int(bf["vencido"]) + 1
+	saber.guardar()
+	var g: Dictionary = ficha.registrar_vitoria(id, sem_dano, rng.randf(), repetido)
+	var pedras := 0
+	if not repetido:
+		luta_dados["vencido"] = true
+		pedras = 200 if m["guardiao"] else int((40 + 4 * floor_num) * rng.randf_range(0.85, 1.15))
+		pedras = int(pedras * (1.0 + float(player.atributos().get("pedras", 0.0))))
+	player.stones += pedras
+	var txt := "%s não se levanta mais." % m["nome"]
+	if sem_dano:
+		txt += "\nEle não te acertou nenhuma vez."
+	txt += "\n\n+%d pedras mágicas  ·  +%d de Vivência" % [pedras, int(g["vivencia"])]
+	txt += _ganhar_vivencia(int(g["vivencia"]))
+	if g["essencia"] or bool(diff["eco_garantido"]):
+		if player.can_absorb():
+			pendentes.append(["essencia", id])
+		else:
+			player.stones += 40
+			txt += "\n\nA essência se aproxima e recua: seu corpo a rejeita. Você a prende num frasco, que vale 40 pedras."
+	if m["guardiao"] and not repetido:
+		rotas.cont["guardioes"] += 1
+		story.add_reputation(12)
+		add_suspicion(10.0, "")
+		pendentes.append(["crescer"])
+	elif not repetido:
+		story.add_reputation(3)
+	salvar()
+	open_menu("VITÓRIA", txt, [["Continuar", _proximo_pendente.bind(luta_depois)]])
 
 
-func _random_spawn_pos(margin: float) -> Vector2:
-	for i in 120:
-		var p := Vector2(rng.randf_range(arena.position.x + 50, arena.end.x - 50), rng.randf_range(arena.position.y + 50, arena.end.y - 50))
-		if maze != null:
-			p = maze.random_point(50.0 if margin < 40.0 else 10.0)
-		var dist := p.distance_to(player.global_position)
-		if dist < 380.0 or (mode == "city" and dist > 700.0):
-			continue
-		if not is_walkable(p):
-			continue
-		var bad := false
-		for r in pillars:
-			if r.grow(margin + 10.0).has_point(p):
-				bad = true
-		if maze != null and dist > 1100.0 and i < 60:
-			bad = true    # perto o bastante para chegar em você
-		if mode == "city":
-			for r in city.solids:
-				if r.grow(margin + 10.0).has_point(p):
-					bad = true
-		if not bad:
+## Recompensas ficam salvas até serem vistas.
+func _proximo_pendente(depois: Callable) -> void:
+	if pendentes.is_empty():
+		salvar()
+		depois.call()
+		return
+	var x: Array = pendentes[0]
+	var segue := _pendente_visto.bind(depois)
+	if x[0] == "essencia":
+		if settings["tutorial"] and not tut_seen.has("essencia"):
+			tut_seen["essencia"] = true
+			open_menu("UMA ESSÊNCIA", "O que sobrou do monstro flutua à sua frente. Absorver dá atributos, uma passiva e um poder para usar em luta.\n\nVocê escolhe a cor, e a cor decide o poder. Dá para carregar poucas: escolha com calma.", [["Olhar de perto", essencias.oferecer.bind(x[1], segue)]])
+		else:
+			essencias.oferecer(x[1], segue)
+	else:
+		_offer_growth(segue)
+
+
+func _pendente_visto(depois: Callable) -> void:
+	pendentes.pop_front()
+	_proximo_pendente(depois)
+
+
+func _depois_da_luta() -> void:
+	close_menu()
+	if mode == "labyrinth" and not floor_cleared and covis.all(func(cv): return cv["vencido"]):
+		floor_cleared = true
+		_spawn_portal()
+		salvar()
+
+
+## Duelos da história: ninguém morre.
+func comecar_duelo(nome: String, ao_vencer: Callable, ao_perder: Callable) -> void:
+	var m: Dictionary = Catalogo.CACADOR.duplicate(true)
+	m["nome"] = nome
+	m["dica"] = "Ele luta como gente: não repita o mesmo golpe."
+	var velho := nome.begins_with("Chefe")
+	m["vida_mult"] = 0.75 if velho else 0.5
+	var drac := nome.begins_with("Vorkhal")
+	m["corpo"] = {"plano": "bipe", "cor": "4f7a68" if drac else "a8774e", "cor2": "ffd27a" if drac else "7a2f22", "escala": 1.1 if velho else 1.0, "extras": ["chifres"] if drac else ["espada"]}
+	var nomes := ["Golpe largo", "Machado lançado", "Carga", "Terra partida"]
+	for i in 4:
+		m["ataques"][i]["nome"] = nomes[i]
+	_iniciar_luta(m, "duelo", floor_num if velho else 1, rng.randi(), func(r): (ao_vencer if r == "venceu" else ao_perder).call())
+
+
+func _menu_ilusoes() -> void:
+	var l: Array = Catalogo.lista().filter(func(m): return saber.conhece(m["id"]) and int(m["andar"]) <= maxi(floor_num, 1))
+	for id in ["touro_cinza", "javali_espinhos", "sineira"]:
+		if not saber.conhece(id):
+			l.append(Catalogo.monstro(id))
+	var ops := []
+	for m in l:
+		ops.append(["%s  (andar %d)" % [m["nome"], int(m["andar"])], _iniciar_luta.bind(m, "treino", int(m["andar"]), rng.randi(), close_menu)])
+	ops.append(["Voltar", close_menu])
+	open_menu("CÍRCULO DAS ILUSÕES", "%s\n\nFenrik: \"Escolha contra o quê. Aqui dói, mas não mata. O treino te leva até a metade do caminho; o resto, só sangrando dentro do Portal!\"" % mastery_feel(), ops)
+
+
+func _random_spawn_pos() -> Vector2:
+	for i in 80:
+		var p: Vector2 = maze.random_point(30.0)
+		var d := p.distance_to(player.global_position)
+		if d > 380.0 and d < 1100.0 and is_walkable(p):
 			return p
-	return player.global_position + Vector2(300, 0)
+	return maze.exit_point()
 
 
-func spawn_projectile(pos: Vector2, vel: Vector2, dmg: float) -> void:
-	var p = ProjectileScript.new()
-	p.main = self
-	p.vel = vel
-	p.dmg = dmg
-	p.position = pos
-	world.add_child(p)
-
-
-func _spawn_pickup(pos: Vector2, kind: String, value: int, essence_id := "") -> Node:
+func _spawn_pickup(pos: Vector2, kind: String, value: int) -> Node:
 	var pk = PickupScript.new()
 	pk.main = self
 	pk.kind = kind
 	pk.value = value
-	pk.essence_id = essence_id
 	pk.position = pos
 	world.add_child(pk)
 	return pk
@@ -1463,38 +1840,9 @@ func _spawn_portal() -> void:
 	portal.position = maze.exit_point()
 	world.add_child(portal)
 	for p in get_tree().get_nodes_in_group("pickups"):
-		if p.kind != "essence":
-			p.force_magnet = true
-	show_message("Andar limpo! Um portal se abriu num canto do Labirinto")
-
-
-func on_enemy_killed(e: Node) -> void:
-	player.on_kill()
-	if mode == "training":
-		return
-	kills += 1
-	var d: Dictionary = Data.ENEMIES[e.kind]
-	player.gain_soul(d["soul"])
-	var sr: Vector2i = d["stones"]
-	var stones := int(rng.randi_range(sr.x, sr.y) * diff["drops"])
-	if stones > 0:
-		var pieces := 1 if stones < 6 else 5
-		for i in pieces:
-			_spawn_pickup(e.global_position, "stone", int(ceil(stones / float(pieces))))
-	if rng.randf() < 0.06:
-		_spawn_pickup(e.global_position, "heal", 15)
-	var chance: float = d["essence_chance"] * diff["drops"] * (5.0 if demo else 1.0)
-	if rng.randf() < chance and mode == "labyrinth":
-		_spawn_pickup(e.global_position, "essence", 0, e.kind)
-		float_text(e.global_position + Vector2(0, -40), "ESSÊNCIA!", Data.ESSENCES[e.kind]["color"], 26)
-	shake(3.0)
-	if e == boss:
-		boss = null
-		_spawn_pickup(e.global_position, "heal", 40)
-		show_message("Guardião derrotado!")
-		story.add_reputation(12)
-		add_suspicion(10.0, "feito extraordinário")
-		_offer_growth()
+		p.force_magnet = true
+	som.tocar("sino")
+	show_message("Os covis estão vazios. Um portal se abriu num canto do Labirinto")
 
 
 # ---------------------------------------------------------------- menus
@@ -1664,6 +2012,7 @@ func _pick_option(i: int) -> void:
 	var o: Array = current_options[i]
 	if o.size() > 2 and not o[2]:
 		return
+	som.tocar("clique", 0.7)
 	var cb: Callable = o[1]
 	cb.call()
 
@@ -1672,73 +2021,35 @@ func close_menu() -> void:
 	menu_layer.visible = false
 	current_options = []
 	state = "playing"
+	# a tecla que fechou o menu não vira golpe
+	for a in ["attack", "dodge", "eco1", "eco2", "eco3"]:
+		Input.action_release(a)
 
 
-func offer_essence(pk: Node) -> void:
-	if state != "playing":
-		return
-	var id: String = pk.essence_id
-	var e: Dictionary = Data.ESSENCES[id]
-	var slots: int = player.essence_slots()
-	var used: int = player.essences.size()
-	var room := "Seu corpo ainda aguenta mais uma essência." if used < slots else "Seu corpo não aguenta mais nenhuma."
-	var text := "%s  (Rank %d)\n\n%s\n\n%s" % [e["name"], e["rank"], e["desc"], room]
-	var can := true
-	if not player.can_absorb():
-		text = "%s  (Rank %d)\n\nVocê sente a essência chamar, mas a %s do seu corpo a rejeita.\n%s não podem absorver essências." % [e["name"], e["rank"], "magia" if player.race == "humano_mago" else "fé", player.rd["name"]]
-		can = false
-	elif player.essences.has(id):
-		text += "\n\nVocê já absorveu esta essência."
-		can = false
-	elif used >= slots:
-		text += "\n\nSua alma precisa ficar mais forte, ou você precisa apagar\numa essência na Capela do Esquecimento."
-		can = false
-	if settings["tutorial"] and not tut_seen.has("essencia"):
-		tut_seen["essencia"] = true
-		text += "\n\n(DICA: essências dão força e poderes. O corpo aguenta poucas no começo, e mais conforme sua alma fica forte. Essências raras chamam atenção na cidade.)"
-	open_menu("ESSÊNCIA ENCONTRADA", text, [
-		["Absorver", _absorb.bind(pk), can],
-		["Deixar no chão (some em alguns segundos)", close_menu],
-	])
-
-
-func _absorb(pk: Node) -> void:
-	var id: String = pk.essence_id
-	player.essences.append(id)
-	player.recalc()
-	ring_fx(player.global_position, 120.0, Data.ESSENCES[id]["color"])
-	pk.queue_free()
-	close_menu()
-	show_message("Absorveu: %s" % Data.ESSENCES[id]["name"])
-	if int(Data.ESSENCES[id]["rank"]) <= 6:
-		add_suspicion(8.0, "essência rara")
-
-
-func _offer_growth() -> void:
+func _offer_growth(depois: Callable) -> void:
 	var info: Dictionary = player.growth_info()
-	if player.growth.size() >= int(info["max"]):
-		return
 	var pool: Array = info["options"].keys().filter(func(k): return not player.growth.has(k))
-	if pool.is_empty():
+	if player.growth.size() >= int(info["max"]) or pool.is_empty():
+		depois.call()
 		return
 	pool.shuffle()
 	var opts := []
-	var text: String = info["intro"] + "\n"
 	for i in mini(3, pool.size()):
-		var id: String = pool[i]
-		var m: Dictionary = info["options"][id]
-		text += "\n%s: %s" % [m["name"], m["desc"]]
-		opts.append([m["name"], _take_growth.bind(id)])
-	text += "\n\n(%d de %d)" % [player.growth.size() + 1, int(info["max"])]
-	open_menu(info["title"], text, opts)
+		var m: Dictionary = info["options"][pool[i]]
+		opts.append(["%s: %s" % [m["name"], m["desc"]], _take_growth.bind(pool[i], depois)])
+	open_menu(info["title"], "%s\n\n(%d de %d)" % [info["intro"], player.growth.size() + 1, int(info["max"])], opts)
 
 
-func _take_growth(id: String) -> void:
+func _take_growth(id: String, depois: Callable) -> void:
 	player.growth.append(id)
 	player.recalc()
-	ring_fx(player.global_position, 140.0, Color(0.3, 0.6, 1.0))
-	close_menu()
+	som.tocar("essencia")
 	show_message("Novo poder: %s" % player.growth_info()["options"][id]["name"])
+	depois.call()
+
+
+func texto_atributos(d: Dictionary) -> String:
+	return Essencias.atributos(d)
 
 
 # ---------------------------------------------------------------- acampamento no Labirinto
@@ -1746,6 +2057,7 @@ func _take_growth(id: String) -> void:
 func enter_portal() -> void:
 	if state != "playing" or not floor_cleared:
 		return
+	som.tocar("magia")
 	for p in get_tree().get_nodes_in_group("pickups"):
 		if p.kind == "stone":
 			player.stones += p.value
@@ -1759,21 +2071,40 @@ func enter_portal() -> void:
 
 
 func _open_camp() -> void:
+	acampado = true
+	state = "menu"
+	salvar()
 	var p = player
 	var potion_cost := 30 + floor_num * 8
-	var text := "Você atravessou o portal e montou acampamento.\n\n%s   Pedras mágicas: %d\n%s" % [health_feel(), p.stones, party_text()]
+	var text := "Você atravessou o portal e montou acampamento.\n\n%s   Pedras mágicas: %d   Frascos no próximo andar: %d\n%s" % [health_feel(), p.stones, frascos_por_andar() + frascos_extra, party_text()]
 	text += "\n%s\n%s" % [mastery_feel(), suspicion_feel()]
 	if pending_hunt:
 		text += "\n\nOS CAÇADORES SABEM QUEM VOCÊ É. Eles virão atrás de você, aqui ou na cidade."
 	var opts := [
-		["Poção de vida (preço do acampamento) - %d pedras" % potion_cost, _camp_potion.bind(potion_cost), p.stones >= potion_cost and p.hp < p.max_hp],
 		["Descer para o andar %d" % (floor_num + 1), _descend],
-		["Voltar para Velgard pelo portal de retorno", _return_to_city],
+		["Cuidar das essências", essencias.abrir.bind(_open_camp, true), not ficha.essencias.is_empty()],
+		["Poção de vida, cura tudo (%d pedras)" % potion_cost, _camp_potion.bind(potion_cost), p.stones >= potion_cost and p.hp < p.max_hp - 0.5],
+		["Mais um frasco para o próximo andar (%d pedras)" % potion_cost, _camp_frasco.bind(potion_cost), p.stones >= potion_cost and frascos_extra < 2],
 	]
+	for cv in covis:
+		if not cv["guardiao"]:
+			opts.append(["Caçar de novo: %s (uma vez, pouca Vivência)" % Catalogo.monstro(cv["especie"])["nome"], _cacar_de_novo.bind(cv), not cacou])
+	opts.append(["Voltar para Velgard pelo portal de retorno", _return_to_city])
 	if settings["tutorial"] and not tut_seen.has("acampamento"):
 		tut_seen["acampamento"] = true
-		text += "\n\n(DICA: descer mais dá mais recompensa, mas a vida não se recupera sozinha. Ao voltar, você chega a Velgard na mesma hora em que entrou e o Portal se fecha atrás de você: a próxima descida só na próxima abertura.)"
+		text += "\n\n(DICA: descer mais dá mais recompensa, mas a noite no acampamento só cura um pouco. Ao voltar, você chega a Velgard na mesma hora em que entrou e o Portal se fecha atrás de você.)"
 	open_menu("ACAMPAMENTO", text, opts)
+
+
+func _camp_frasco(cost: int) -> void:
+	player.stones -= cost
+	frascos_extra += 1
+	_open_camp()
+
+
+func _cacar_de_novo(cv: Dictionary) -> void:
+	cacou = true
+	_iniciar_luta(Catalogo.monstro(cv["especie"]), "cacar", floor_num, rng.randi(), _open_camp)
 
 
 func _camp_potion(cost: int) -> void:
@@ -1789,6 +2120,7 @@ func _descend() -> void:
 		_save_best()
 	_enter_labyrinth()
 	add_suspicion(3.0)
+	salvar()
 
 
 func _return_to_city() -> void:
@@ -1815,6 +2147,10 @@ func _return_to_city() -> void:
 
 func _start_camp_sequence() -> void:
 	camps += 1
+	acampado = true
+	ficha.andares += 1
+	ficha.descansar()
+	player.heal(player.max_hp * 0.3, false)
 	camp_events = []
 	for c in party:
 		c["hp"] = minf(float(c["max_hp"]), float(c["hp"]) + float(c["max_hp"]) * 0.25)
@@ -1865,7 +2201,7 @@ func _ask_next_question() -> void:
 
 func _answer(delta_s: float, reveal: bool) -> void:
 	if delta_s > 0.0:
-		delta_s *= diff["suspicion"]
+		delta_s *= _peso_suspeita()
 	suspicion = clampf(suspicion + delta_s, 0.0, 100.0)
 	if reveal or suspicion >= 100.0:
 		suspicion = 100.0
@@ -1884,6 +2220,7 @@ func _end_interrogation() -> void:
 
 
 func _open_masked_meeting(after: Callable) -> void:
+	rotas.cont["reunioes"] += 1
 	open_menu("A REUNIÃO DOS MASCARADOS",
 		"Você se vê numa mesa redonda cercada de figuras mascaradas.\nTodos ali são espíritos malignos como você, e ninguém revela o próprio nome.\n\n— Bem-vindo, irmão. O que você traz para a mesa?",
 		[
@@ -1902,7 +2239,7 @@ func _masked_choice(choice: String, after: Callable) -> void:
 		"trair":
 			player.stones += 60
 			if rng.randf() < 0.35:
-				suspicion = clampf(suspicion + 35.0 * diff["suspicion"], 0.0, 100.0)
+				suspicion = clampf(suspicion + 35.0 * _peso_suspeita(), 0.0, 100.0)
 				text = "Você recebe as pedras... mas o comprador olhou fundo nos seus olhos.\nEle desconfia de você."
 			else:
 				suspicion = clampf(suspicion - 15.0, 0.0, 100.0)
@@ -1926,19 +2263,19 @@ func _building_action(action: String) -> void:
 				"O Portal está aberto. O guarda confere seu registro.\n\nPróximo andar: %d%s\n%s\n%s\n\nLá dentro o tempo da cidade não passa. Você vai voltar na mesma hora em que entrar.\nLembre: morte permanente." % [floor_num, tag, health_feel(), party_text()],
 				[["Entrar no Labirinto", _enter_from_gate], ["Voltar", close_menu]])
 		"training":
-			var opts := [["Treinar (combate simulado)", _enter_training]]
-			if p.race == "humano":
+			var opts := [["Treinar contra ilusões", _enter_training]]
+			if p.race == "humano" and _aceitam_aprendiz():
 				opts.append(["Pedir a Fenrik para te treinar como GUERREIRO", _confirm_profession.bind("humano_guerreiro")])
 			opts.append(["Voltar", close_menu])
 			open_menu("CAMPO DE TREINO",
-				"Fenrik grita ordens para os novatos.\n\nCombate simulado contra criaturas de treino. Você não morre aqui, mas também não ganha pedras nem essências.\n\n%s" % mastery_feel(), opts)
+				"Fenrik grita ordens para os novatos.\n\nNo círculo, ilusões tomam a forma dos monstros que você já viu. Você não morre aqui, mas também não ganha pedras nem essências.\n\n%s" % mastery_feel(), opts)
 		"tower":
 			var opts := []
 			var text := "Prateleiras de grimórios até o teto e cheiro de cera queimada.\nMestre Aldric te olha por cima dos óculos."
 			if p.race == "humano":
 				text += "\n\n— Quer estudar magia? Um aviso: quem se torna mago nunca mais consegue absorver essências."
-				opts.append(["Estudar como MAGO", _confirm_profession.bind("humano_mago"), p.essences.is_empty()])
-				if not p.essences.is_empty():
+				opts.append(["Estudar como MAGO", _confirm_profession.bind("humano_mago"), ficha.essencias.is_empty() and _aceitam_aprendiz()])
+				if not ficha.essencias.is_empty():
 					text += "\n— E o seu corpo já carrega essências. Apague-as na Capela do Esquecimento antes."
 			elif p.base_race() == "humano":
 				text += "\n\n— Você já escolheu o seu caminho."
@@ -1947,7 +2284,7 @@ func _building_action(action: String) -> void:
 			opts.append(["Voltar", close_menu])
 			open_menu("TORRE ARCANA", text, opts)
 		"palace":
-			story.palace()
+			story.palace(rotas.opcoes("palace"))
 		"prison":
 			story.prison()
 		"library":
@@ -1957,6 +2294,7 @@ func _building_action(action: String) -> void:
 			opts.append(["Comprar um livro em branco para anotações - 15 pedras", _buy_notebook, not has_notebook and p.stones >= 15])
 			if story.reputation >= StoryScript.NEED_ARCHIVE:
 				opts.append(["Pedir para ver a estante trancada", story.archive])
+			opts.append_array(rotas.opcoes("library"))
 			opts.append(["Voltar", close_menu])
 			var text := "Silêncio, poeira e o estalar das páginas. Odélia, a bibliotecária, aponta as estantes.\n\n— Ler aqui dentro é de graça. Se quiser anotar, vendo livros em branco."
 			if has_notebook:
@@ -1967,11 +2305,9 @@ func _building_action(action: String) -> void:
 			open_menu("BOTICÁRIO", "Frascos coloridos por todo lado.\n\n%s   Pedras: %d" % [health_feel(), p.stones],
 				[["Poção de vida (cura tudo) - %d pedras" % cost, _shop_buy.bind("pocao", cost, action), p.stones >= cost and p.hp < p.max_hp], ["Voltar", close_menu]])
 		"forge":
-			open_menu("FORJA", "Brasas e marteladas.\n\nPedras: %d" % p.stones,
-				[["Afiar sua arma - %d pedras" % forge_cost, _shop_buy.bind("forja", forge_cost, action), p.stones >= forge_cost], ["Voltar", close_menu]])
+			_loja_grau("FORJA", "Brasas e marteladas. Tharos vira a sua arma contra a luz.", "Afiar sua arma: +8% de dano", "forja", forja_grau, action)
 		"armor":
-			open_menu("ARMEIRO", "Couraças penduradas nas paredes.\n\nPedras: %d" % p.stones,
-				[["Reforçar armadura - %d pedras" % armor_cost, _shop_buy.bind("armadura", armor_cost, action), p.stones >= armor_cost], ["Voltar", close_menu]])
+			_loja_grau("ARMEIRO", "Couraças penduradas nas paredes.", "Reforçar a armadura: +12 de vida", "armadura", armadura_grau, action)
 		"temple":
 			var opts := [
 				["Doar 40 pedras (as pessoas falam bem de quem doa)", _shop_buy.bind("doacao", 40, action), p.stones >= 40 and suspicion > 0.0],
@@ -1979,17 +2315,12 @@ func _building_action(action: String) -> void:
 			]
 			var text := "Velas e cânticos. Doações acalmam as línguas da cidade.\n\n%s   Pedras: %d" % [suspicion_feel(), p.stones]
 			if p.race == "humano":
-				opts.append(["Consagrar-se como CLÉRIGO", _confirm_profession.bind("humano_clerigo"), p.essences.is_empty()])
+				opts.append(["Consagrar-se como CLÉRIGO", _confirm_profession.bind("humano_clerigo"), ficha.essencias.is_empty() and _aceitam_aprendiz()])
 				text += "\n\nIrmã Celeste: \"A Aurora aceita servos. Mas a fé não divide o corpo com essências.\""
 			opts.append(["Voltar", close_menu])
 			open_menu("TEMPLO DA AURORA", text, opts)
 		"chapel":
-			var opts := []
-			for i in p.essences.size():
-				var id: String = p.essences[i]
-				opts.append(["Apagar %s - %d pedras" % [Data.ESSENCES[id]["name"], church_cost], _erase_essence.bind(i), p.stones >= church_cost])
-			opts.append(["Voltar", close_menu])
-			open_menu("CAPELA DO ESQUECIMENTO", "Aqui as essências podem ser apagadas do corpo. O preço dobra a cada vez.\n\nPedras: %d" % p.stones, opts)
+			essencias.capela(close_menu)
 		"tavern":
 			open_menu("TAVERNA CANECO QUEBRADO", "Cheiro de cerveja e histórias exageradas.\n\n%s" % suspicion_feel(),
 				[["Beber e agir como um %s típico" % p.rd["name"].to_lower(), _city_once.bind("taverna", action), not city_flags.has("taverna") and suspicion > 0.0],
@@ -1999,20 +2330,20 @@ func _building_action(action: String) -> void:
 			var opts := [
 				["Dormir até de manhã (cura tudo) - 10 pedras", _sleep.bind("manha"), p.stones >= 10],
 				["Dormir até o Portal abrir (cura tudo) - 10 pedras", _sleep.bind("portal"), p.stones >= 10 and not portal_open()],
+				["Cuidar das essências", essencias.abrir.bind(_building_action.bind(action), true), not ficha.essencias.is_empty()],
 				["Voltar", close_menu],
 			]
 			open_menu("HOSPEDARIA", "Uma cama de verdade. Pela janela, é %s.\n\n%s   Pedras: %d" % [period_name(), health_feel(), p.stones], opts)
 		"blackmarket":
 			open_menu("MERCADO NEGRO", "Ninguém faz perguntas aqui. Ninguém dá garantias também.\n\nPedras: %d" % p.stones,
 				[["Pergaminho de memória (+1 Memória no próximo andar) - 60 pedras", _shop_buy.bind("pergaminho", 60, action), p.stones >= 60],
-				["Essência sem procedência (aleatória) - 150 pedras", _shop_buy.bind("essencia", 150, action), p.stones >= 150 and p.can_absorb()],
+				["Essência sem procedência (aleatória) - 150 pedras", _essencia_suspeita, p.stones >= 150 and p.can_absorb()],
 				["Voltar", close_menu]])
 		"masked":
-			if city_flags.has("mascarados"):
-				open_menu("PORÃO SEM NOME", "A porta está trancada. Volte depois de descer ao Labirinto.", [["Voltar", close_menu]])
-			else:
-				city_flags["mascarados"] = true
-				_open_masked_meeting(close_menu)
+			var opts: Array = rotas.opcoes("masked")
+			opts.append(["Sentar-se à mesa redonda", _mesa_mascarada, not city_flags.has("mascarados")])
+			opts.append(["Voltar", close_menu])
+			open_menu("PORÃO SEM NOME", "Três batidas, uma pausa, uma batida. A porta abre sozinha." + ("\n\nA mesa está vazia por hoje. Volte depois de descer ao Labirinto, ou outro dia." if city_flags.has("mascarados") else ""), opts)
 		"guild":
 			var text := "Lysandra abre seu registro.\n\n%s, %s. Andar mais fundo registrado: %d.\n%s\n%s" % [char_name, p.rd["name"], floor_num - 1, story.reputation_feel(), party_text()]
 			text += "\n\n— Precisa de gente pra descer com você? Mercenários valem por uma expedição. Grupo de no máximo dois."
@@ -2030,16 +2361,52 @@ func _building_action(action: String) -> void:
 			var opts := []
 			for k in revealed:
 				opts.append(["Denunciar %s como espírito maligno (+100 pedras, -30 suspeita)" % W.NPCS[k]["name"], _denounce.bind(k)])
+			opts.append_array(rotas.opcoes("ministry"))
 			opts.append(["Sair depressa", close_menu])
 			open_menu("MINISTÉRIO DA ORDEM", "Corredores cinzentos. Retratos de espíritos malignos executados nas paredes.\nUm funcionário te encara: — Algo a declarar?", opts)
 		_:
 			if action.begins_with("home_"):
 				var race := action.substr(5)
 				if race == p.base_race():
-					open_menu("SEU POVO", "Seu povo te recebe. Aqui você precisa parecer exatamente quem o dono deste corpo era.",
-						[["Descansar com seu povo (cura tudo, -5 de suspeita, uma vez por visita)", _city_once.bind("lar", action), not city_flags.has("lar")], ["Voltar", close_menu]])
+					_menu_lar(action)
 				else:
 					open_menu("TERRITÓRIO DE OUTRO CLÃ", "Olhares desconfiados te seguem. Você não pertence a este lugar.", [["Voltar", close_menu]])
+
+
+## Seu povo: onde a rota da raça acontece.
+func _menu_lar(action: String) -> void:
+	var opts: Array = rotas.opcoes(action)
+	opts.append(["Descansar com os seus (cura tudo, acalma as línguas; uma vez por visita)", _city_once.bind("lar", action), not city_flags.has("lar")])
+	opts.append(["Cuidar das essências", essencias.abrir.bind(_menu_lar.bind(action), true), not ficha.essencias.is_empty()])
+	opts.append(["Voltar", close_menu])
+	open_menu("SEU POVO", "Seu povo te recebe. Aqui você precisa parecer exatamente quem o dono deste corpo era.\n\n%s" % rotas.texto_rota(), opts)
+
+
+func _mesa_mascarada() -> void:
+	city_flags["mascarados"] = true
+	_open_masked_meeting(_building_action.bind("masked"))
+
+
+func _aceitam_aprendiz() -> bool:
+	return clock >= rotas.sem_profissao_ate
+
+
+func _loja_grau(titulo: String, fala: String, oferta: String, item: String, grau: int, action: String) -> void:
+	var opts := []
+	if grau < PRECO_GRAU.size():
+		opts.append(["%s (%d pedras)" % [oferta, PRECO_GRAU[grau]], _shop_buy.bind(item, PRECO_GRAU[grau], action), player.stones >= PRECO_GRAU[grau]])
+	else:
+		fala += "\n\n— Não há mais nada que eu possa fazer por isso."
+	opts.append(["Voltar", close_menu])
+	open_menu(titulo, "%s\n\nGrau atual: %d de %d   Pedras: %d" % [fala, grau, PRECO_GRAU.size(), player.stones], opts)
+
+
+func _essencia_suspeita() -> void:
+	player.stones -= 150
+	var l: Array = Catalogo.lista().filter(func(m): return int(m["andar"]) <= maxi(2, floor_num) and not m["guardiao"] and not ficha.tem(m["id"]))
+	pendentes.append(["essencia", l[rng.randi() % l.size()]["id"]])
+	salvar()
+	_proximo_pendente(_building_action.bind("blackmarket"))
 
 
 func _note_portal() -> void:
@@ -2062,9 +2429,10 @@ func _confirm_profession(r: String) -> void:
 
 func _take_profession(r: String) -> void:
 	player.change_profession(r)
+	mundo.por_heroi(r, false)
 	ring_fx(player.global_position, 140.0, Color(1.0, 0.9, 0.5))
-	note("Virei %s. Q: %s, E: %s." % [W.RACES[r]["name"], W.RACES[r]["q"], W.RACES[r]["e"]])
-	open_menu("UM NOVO CAMINHO", "Você agora é %s.\n\nQ: %s   ·   E: %s\n\n%s" % [W.RACES[r]["name"], W.RACES[r]["q"], W.RACES[r]["e"], W.RACES[r]["desc"]],
+	note("Virei %s. Q: %s, E: %s." % [W.RACES[r]["name"], Armas.HABILIDADES[r]["q"]["nome"], Armas.HABILIDADES[r]["e"]["nome"]])
+	open_menu("UM NOVO CAMINHO", "Você agora é %s.\n\nQ: %s   ·   E: %s\n\n%s" % [W.RACES[r]["name"], Armas.HABILIDADES[r]["q"]["nome"], Armas.HABILIDADES[r]["e"]["nome"], W.RACES[r]["desc"]],
 		[["Continuar", close_menu]])
 
 
@@ -2110,6 +2478,7 @@ func _sleep(until: String) -> void:
 	for c in party:
 		c["hp"] = c["max_hp"]
 	city_flags = {}
+	salvar()
 	close_menu()
 	show_message("Você acorda. É %s do dia %d." % [period_name(), day_number()])
 
@@ -2146,24 +2515,20 @@ func _shop_buy(item: String, cost: int, action: String) -> void:
 		"pocao", "dormir":
 			player.hp = player.max_hp
 		"forja":
-			player.camp_bonus["damage"] = player.camp_bonus.get("damage", 0.0) + 4.0
-			forge_cost = int(forge_cost * 1.5)
+			player.camp_bonus["dano_pct"] = float(player.camp_bonus.get("dano_pct", 0.0)) + 0.08
+			forja_grau += 1
+			som.tocar("armadura")
 		"armadura":
-			player.camp_bonus["max_hp"] = player.camp_bonus.get("max_hp", 0.0) + 20.0
-			armor_cost = int(armor_cost * 1.5)
+			player.camp_bonus["vida"] = float(player.camp_bonus.get("vida", 0.0)) + 12.0
+			armadura_grau += 1
+			som.tocar("armadura")
 		"doacao":
 			suspicion = clampf(suspicion - 20.0, 0.0, 100.0)
 			story.add_reputation(2)
 		"pergaminho":
 			memory_bonus += 1
-		"essencia":
-			var ids := ["rastejante", "arqueiro", "brutamontes", "guardiao"]
-			close_menu()
-			var pk := _spawn_pickup(player.global_position, "essence", 0, ids[rng.randi() % ids.size()])
-			pk.vel = Vector2.ZERO
-			player.recalc()
-			return
 	player.recalc()
+	salvar()
 	_building_action(action)
 
 
@@ -2180,14 +2545,6 @@ func _city_once(flag: String, action: String) -> void:
 	_building_action(action)
 
 
-func _erase_essence(i: int) -> void:
-	player.stones -= church_cost
-	church_cost *= 2
-	player.essences.remove_at(i)
-	player.recalc()
-	_building_action("chapel")
-
-
 func _denounce(npc_id: String) -> void:
 	player.stones += 100
 	suspicion = clampf(suspicion - 30.0, 0.0, 100.0)
@@ -2197,6 +2554,7 @@ func _denounce(npc_id: String) -> void:
 			n.queue_free()
 	npc_memory[npc_id]["revealed"] = false
 	npc_secret[npc_id] = "executado"
+	rotas.cont["denuncias"] += 1
 	open_menu("DENÚNCIA",
 		"O funcionário anota o nome sem levantar os olhos.\n\nNo dia seguinte, a guilhotina da praça do 1º Distrito trabalha mais uma vez.\n%s não existe mais." % W.NPCS[npc_id]["name"],
 		[["Voltar", close_menu]])
@@ -2332,66 +2690,56 @@ func _on_npc_reply(npc_id: String, r: Dictionary) -> void:
 			chat.add_note("%s também é um espírito maligno! (+1 Memória no próximo andar)" % W.NPCS[npc_id]["name"], "#cc99ff")
 	chat.set_busy(false)
 	_chat_footer()
-	if hunted:
-		close_chat()
 
 
 # ---------------------------------------------------------------- morte e recorde
 
 func _on_player_died() -> void:
 	state = "dead"
-	close_chat()
+	chat.visible = false
 	menu_layer.visible = false
+	Engine.time_scale = 1.0
+	som.tocar_musica("")
+	som.tocar("morte")
 	death_time = Time.get_ticks_msec()
 	death_cause = "cacadores" if hunted else ""
-	if floor_num > best_floor:
-		best_floor = floor_num
+	saber.dados["mortes"] = int(saber.dados["mortes"]) + 1
 	_save_best()
-
-
-func _load_best() -> void:
-	var cfg := ConfigFile.new()
-	if cfg.load(SAVE_PATH) == OK:
-		best_floor = int(cfg.get_value("recorde", "andar", 1))
+	saber.apagar_partida()
 
 
 func _save_best() -> void:
-	if demo:
-		return
-	var cfg := ConfigFile.new()
-	cfg.set_value("recorde", "andar", best_floor)
-	cfg.save(SAVE_PATH)
+	best_floor = maxi(best_floor, floor_num)
+	saber.dados["recorde"] = best_floor
+	saber.guardar()
 
 
 # ---------------------------------------------------------------- espírito maligno
 
+func _peso_suspeita() -> float:
+	return float(diff["desconfianca"]) * maxf(0.2, 1.0 + float(player.atributos().get("susp", 0.0)))
+
+
 func add_suspicion(v: float, reason := "") -> void:
 	if v > 0.0:
-		v *= diff["suspicion"]
+		v *= _peso_suspeita()
 	suspicion = clampf(suspicion + v, 0.0, 100.0)
-	if v > 0.0 and reason != "" and is_instance_valid(player) and player.visible:
-		float_text(player.global_position + Vector2(0, -62), "olhares desconfiados (%s)" % reason, Color(1.0, 0.45, 0.35), 16)
+	if v > 0.0 and reason != "":
+		show_message("Olhares desconfiados (%s)" % reason)
 	if suspicion >= 30.0 and mode in ["city", "labyrinth"]:
 		tip("suspeita")
-	if suspicion >= 100.0 and not hunted and mode in ["labyrinth", "city"] and state in ["playing", "chat"]:
-		_trigger_hunt()
 
 
+## Ao chegar ao limite, um caçador de espíritos vem sozinho, e a luta é de verdade.
 func _trigger_hunt() -> void:
 	hunted = true
+	pending_hunt = false
 	suspicion = 100.0
-	var n := 2 + int(floor_num / 3.0) + (1 if diff["suspicion"] >= 2.5 else 0)
-	for i in n:
-		spawn_enemy("cacador", _random_spawn_pos(30.0))
-	floor_cleared = false
-	shake(10.0)
+	som.tocar("sino")
+	var txt := "A rua esvazia de repente. No fim dela, uma capa cinza." if mode == "city" else "Passos que param quando você para. Uma capa cinza sai do escuro."
+	open_menu("O MINISTÉRIO DA ORDEM TE ENCONTROU", txt + "\n\n— Espírito maligno — diz o caçador, sem raiva nenhuma. — Acabou.\n\n%s  Frascos: %d." % [health_feel(), ficha.frascos],
+		[["Lutar", _iniciar_luta.bind(Catalogo.CACADOR, "cacador", floor_num, rng.randi(), close_menu)]])
 	tip("cacadores")
-	if mode == "city":
-		show_message("O MINISTÉRIO DA ORDEM TE ENCONTROU! LUTE!")
-		if state == "chat":
-			close_chat()
-	else:
-		show_message("OS CAÇADORES DE ESPÍRITOS TE ENCONTRARAM!")
 
 
 ## Memória do Jogador: o que você lembra de ter jogado. Ajuda muito, mas levanta suspeita.
@@ -2402,40 +2750,45 @@ func use_memory() -> void:
 		show_message("Sua memória não traz mais nada deste andar")
 		return
 	memory_charges -= 1
+	som.tocar("magia")
 	ring_fx(player.global_position, 90.0, Color(0.6, 0.4, 1.0))
 	maze.reveal_traps()
 	# um caçador disfarçado no seu grupo vê você "sabendo demais"
 	for c in party:
 		if not bool(c.get("merc", false)) and npc_secret.get(c["id"], "") == "cacador":
 			add_suspicion(20.0, "%s viu" % c["name"])
-	if boss != null and is_instance_valid(boss) and not boss.weak:
-		boss.weak = true
-		show_message("MEMÓRIA: o ponto fraco do Guardião! (+60% de dano)")
-		add_suspicion(25.0, "conhecimento proibido")
-	else:
-		chest = _spawn_pickup(_random_spawn_pos(40.0), "chest", 0)
-		show_message("MEMÓRIA: havia um baú escondido neste andar...")
-		add_suspicion(15.0, "conhecimento proibido")
+	var guardiao := false
+	for cv in covis:
+		if not cv["vencido"]:
+			cv["lembrado"] = true
+			guardiao = guardiao or cv["guardiao"]
+	chest = _spawn_pickup(_random_spawn_pos(), "chest", 0)
+	show_message("MEMÓRIA: você sabe quem mora aqui... e onde havia um baú")
+	add_suspicion(25.0 if guardiao else 15.0, "conhecimento proibido" if not party.is_empty() else "")
+	salvar()
 
 
 func open_chest(pk: Node) -> void:
 	var pos: Vector2 = pk.global_position
 	pk.queue_free()
 	chest = null
-	var total := int((25 + floor_num * 6) * diff["drops"]) + 6
-	for i in 6:
-		_spawn_pickup(pos, "stone", int(ceil(total / 6.0)))
+	som.tocar("quebra", 0.6)
+	var total := 25 + floor_num * 6
+	for i in 5:
+		_spawn_pickup(pos, "stone", int(ceil(total / 5.0)))
 	_spawn_pickup(pos, "heal", 20)
-	if rng.randf() < 0.15:
-		var ids := ["rastejante", "arqueiro", "brutamontes"]
-		_spawn_pickup(pos, "essence", 0, ids[rng.randi() % ids.size()])
-	float_text(pos + Vector2(0, -30), "BAÚ ABERTO!", Color(1, 0.85, 0.3), 24)
+	float_text(pos, "BAÚ ABERTO!", Color(1, 0.85, 0.3), 34)
 
 
 # ---------------------------------------------------------------- efeitos
 
 func shake(amount: float) -> void:
-	shake_amt = maxf(shake_amt, amount)
+	mundo.tremer(amount)
+
+
+## Ponto do chão embaixo do mouse, nas coordenadas do jogo.
+func mira_mouse() -> Vector2:
+	return mundo.mira(get_viewport().get_mouse_position())
 
 
 func show_message(text: String) -> void:
@@ -2444,76 +2797,11 @@ func show_message(text: String) -> void:
 
 
 func float_text(pos: Vector2, text: String, col: Color, size: int) -> void:
-	var f = FxScript.new()
-	f.kind = "text"
-	f.text = text
-	f.color = col
-	f.size = size
-	f.position = pos
-	world.add_child(f)
+	mundo.texto(mundo.v3(pos, 1.3), text, col, size)
 
 
 func ring_fx(pos: Vector2, radius: float, col: Color) -> void:
-	var f = FxScript.new()
-	f.kind = "ring"
-	f.radius = radius
-	f.color = col
-	f.position = pos
-	world.add_child(f)
-
-
-func _draw() -> void:
-	if mode != "labyrinth" and mode != "training":
-		return
-	var full := arena.size + Vector2(WALL, WALL) * 2.0
-	var w := full.x
-	var h := full.y
-	var r := RandomNumberGenerator.new()
-	r.seed = floor_seed
-	var tile := 64.0
-	var depth := clampf((floor_num - 1) / 12.0, 0.0, 1.0)
-	var base := Color(0.16, 0.14, 0.17).lerp(Color(0.22, 0.11, 0.1), depth)
-	if mode == "training":
-		base = Color(0.3, 0.25, 0.18)
-	for x in range(int(w / tile) + 1):
-		for y in range(int(h / tile) + 1):
-			var v := r.randf_range(-0.025, 0.025)
-			draw_rect(Rect2(x * tile, y * tile, tile - 2, tile - 2), Color(base.r + v, base.g + v, base.b + v))
-			if r.randf() < 0.06:
-				var p := Vector2(x * tile + r.randf_range(10, 54), y * tile + r.randf_range(10, 54))
-				draw_line(p, p + Vector2.from_angle(r.randf() * TAU) * r.randf_range(8, 20), base.darkened(0.4), 2.0)
-	var wall_col := Color(0.27, 0.23, 0.26) if mode == "labyrinth" else Color(0.4, 0.3, 0.2)
-	if maze != null:
-		maze.draw_traps(self)
-	draw_rect(Rect2(0, 0, w, WALL), wall_col)
-	draw_rect(Rect2(0, h - WALL, w, WALL), wall_col)
-	draw_rect(Rect2(0, 0, WALL, h), wall_col)
-	draw_rect(Rect2(w - WALL, 0, WALL, h), wall_col)
-	# sombras, depois o contorno de todas e só então o miolo (as emendas somem)
-	for p in pillars:
-		draw_rect(Rect2(p.position + Vector2(8, 12), p.size), Color(0, 0, 0, 0.35))
-	for p in pillars:
-		draw_rect(p.grow(3.0), Color(0.46, 0.4, 0.44))
-	for p in pillars:
-		draw_rect(p, wall_col)
-	if mode == "labyrinth":
-		for tp in torches:
-			_draw_torch(tp)
-	if mode == "training":
-		story.draw_rune(self)
-		var font := ThemeDB.fallback_font
-		draw_string(font, Vector2(0, 130), "CAMPO DE TREINO  -  ESC para sair", HORIZONTAL_ALIGNMENT_CENTER, w, 26, Color(1, 0.9, 0.7, 0.35))
-
-
-## Tocha de ferro presa na pedra (o brilho de verdade vem da camada de escuridão).
-func _draw_torch(tp: Vector2) -> void:
-	var tt := Time.get_ticks_msec() * 0.001 + tp.x * 0.01
-	draw_rect(Rect2(tp.x - 3, tp.y - 2, 6, 14), Color(0.22, 0.2, 0.2))
-	draw_rect(Rect2(tp.x - 6, tp.y - 6, 12, 5), Color(0.3, 0.27, 0.26))
-	var fl := sin(tt * 13.0) * 1.5
-	draw_circle(tp + Vector2(0, -10), 7.0 + fl * 0.5, Color(1.0, 0.45, 0.1, 0.9))
-	draw_circle(tp + Vector2(fl * 0.4, -13), 4.0, Color(1.0, 0.8, 0.35))
-	draw_circle(tp + Vector2(0, -6), 26.0, Color(1.0, 0.55, 0.2, 0.08))
+	mundo.anel(pos, radius, col)
 
 
 # ---------------------------------------------------------------- teste automático
@@ -2536,12 +2824,10 @@ func _demo_quick_start() -> void:
 		"training":
 			_gen_names()
 			name_known = true
-			demo_autoplay = true
 			_enter_training()
 		_:
 			_gen_names()
 			name_known = true
-			demo_autoplay = true
 			player.stones = 300
 			add_to_party("taren")
 			add_to_party("merc_vess")
@@ -2552,7 +2838,9 @@ func _demo_quick_start() -> void:
 func _update_demo(delta: float) -> void:
 	demo_t += delta
 	demo_step_t += delta
-	if mode == "labyrinth" and demo_t > 8.0 and not demo_memory_used and state == "playing":
+	if mode == "labyrinth" and state == "playing":
+		_demo_anda()
+	if mode == "labyrinth" and demo_t > 6.0 and not demo_memory_used and state == "playing":
 		demo_memory_used = true
 		use_memory()
 	match state:
@@ -2569,7 +2857,7 @@ func _update_demo(delta: float) -> void:
 		"title":
 			if demo_t > 1.0:
 				_shot("title")
-				_open_config()
+				_open_config("nova")
 		"menu":
 			demo_menu_t += delta
 			if demo_menu_t > 0.7 and not demo_hold:
@@ -2585,21 +2873,25 @@ func _update_demo(delta: float) -> void:
 						break
 	if mode == "city" and (state in ["playing", "chat", "notebook"] or (state == "menu" and demo_hold)):
 		_demo_city()
-	if mode == "labyrinth" or mode == "training":
-		demo_autoplay = true
-		for m in [4.0, 12.0, 25.0, 40.0]:
+	if mode in ["labyrinth", "training", "covil"]:
+		for m in [2.0, 4.0, 8.0, 12.0, 16.0, 20.0, 25.0, 30.0, 40.0, 50.0, 60.0, 75.0]:
 			var key := "t%02d_%s" % [int(m), mode]
 			if demo_t >= m and not demo_shot_done.has(key):
 				demo_shot_done[key] = true
 				_shot(key)
-	if mode == "training" and demo_step_t > 12.0 and state == "playing":
+	if mode == "training" and state == "playing" and demo_step == 0:
+		demo_step = 1
+		demo_step_t = 0.0
+		_iniciar_luta(Catalogo.monstro("touro_cinza"), "treino", 1, 5, close_menu)
+	if mode == "training" and demo_step_t > 6.0 and state == "playing":
 		_shot("training_end")
 		print("[DEMO] maestria apos treino: %.1f" % player.mastery)
 		demo_step_t = 0.0
 		_leave_training()
 		demo_step = 99
-	if demo_t > 95.0:
-		print("[DEMO] fim. modo=%s andar=%d nivel=%d maestria=%.1f suspeita=%.0f" % [mode, floor_num, player.level, player.mastery, suspicion])
+	if demo_t > demo_fim:
+		print("[DEMO] quadros por segundo: %d" % Engine.get_frames_per_second())
+		print("[DEMO] fim. modo=%s andar=%d nivel=%d maestria=%.1f suspeita=%.0f" % [mode, floor_num, ficha.nivel, player.mastery, suspicion])
 		get_tree().quit()
 
 
@@ -2631,7 +2923,6 @@ func _demo_say_next() -> bool:
 
 
 func _demo_city() -> void:
-	demo_autoplay = false
 	demo_move = Vector2.ZERO
 	if demo_step_t < 1.0:
 		return
@@ -2712,6 +3003,19 @@ func _demo_city() -> void:
 				demo_hold = false
 				_building_action("gate")
 				demo_step = 13
+
+
+## Vai pelos corredores até o covil (ou o portal) e entra.
+func _demo_anda() -> void:
+	var alvo: Vector2 = maze.exit_point()
+	for cv in covis:
+		if not cv["vencido"]:
+			alvo = cv["pos"] + Vector2(0, 30)
+			break
+	var to: Vector2 = maze.next_point(player.global_position, alvo) - player.global_position
+	demo_move = to.normalized() if to.length() > 6.0 else Vector2.ZERO
+	if interact_target is Dictionary and interact_target.has("especie"):
+		_interact()
 
 
 func _shot(shot_name: String) -> void:

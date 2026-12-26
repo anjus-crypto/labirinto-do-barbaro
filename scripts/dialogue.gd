@@ -74,7 +74,7 @@ const STYLE := {
 
 const RUMORS := [
 	"Dizem que um grupo inteiro sumiu no quarto andar semana passada.",
-	"O Ministério enforcou mais um espírito maligno ontem, na praça do 1º Distrito.",
+	"O Ministério guilhotinou mais um espírito maligno ontem, na praça do 1º Distrito.",
 	"Um explorador voltou do Labirinto falando sozinho. Coisa feia.",
 	"Os mascarados se encontram em algum porão do Bairro Baixo. Quem procura, acha... ou some.",
 	"A Capela do Esquecimento cobra cada vez mais caro pra apagar essências.",
@@ -206,7 +206,7 @@ func reply_offline(npc_id: String, text: String) -> Dictionary:
 			sus += 25 if hunter else 8
 			lines.append(_pick([
 				"Shh! Não fale de espíritos malignos em voz alta. O Ministério escuta tudo.",
-				"Por que você está falando disso? Isso dá forca, sabia?",
+				"Por que você está falando disso? Isso dá guilhotina, sabia?",
 			], mem) if not hunter else _pick([
 				"Espíritos malignos... você parece saber muito sobre eles. Por quê?",
 				"Hm. Pouca gente puxa esse assunto por vontade própria.",
@@ -301,6 +301,9 @@ func reply_offline(npc_id: String, text: String) -> Dictionary:
 func _result(npc_id: String, lines: Array, sus: int, rel: int, reveal: bool) -> Dictionary:
 	var st: Array = STYLE.get(npc_id, ["", ""])
 	var body := " ".join(lines)
+	# "Querido, O Portal" -> "Querido, o Portal" (nomes próprios ficam como estão)
+	if String(st[0]).ends_with(", ") and body.get_slice(" ", 0) in ["O", "A", "Os", "As", "Hã?", "Você", "Eu", "Não", "Sim", "Isso", "Se", "Deve", "Dizem", "Ouvi"]:
+		body = body[0].to_lower() + body.substr(1)
 	var reply: String = st[0] + body
 	if randf() < 0.35 and st[1] != "" and sus == 0:
 		reply += st[1]

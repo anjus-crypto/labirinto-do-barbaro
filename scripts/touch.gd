@@ -28,11 +28,16 @@ func _ready() -> void:
 func _layout() -> void:
 	var vs := get_viewport_rect().size
 	buttons = {
-		"attack": {"pos": vs + Vector2(-125, -120), "r": 72.0, "action": "attack", "label": "ATQ", "sub": "Atacar"},
-		"dodge": {"pos": vs + Vector2(-275, -70), "r": 48.0, "action": "dodge", "label": "ESQ", "sub": "Esquiva"},
-		"skill_q": {"pos": vs + Vector2(-270, -200), "r": 46.0, "action": "skill_q", "label": "Q", "sub": ""},
-		"skill_e": {"pos": vs + Vector2(-150, -285), "r": 46.0, "action": "skill_e", "label": "E", "sub": ""},
-		"memory": {"pos": vs + Vector2(-50, -300), "r": 36.0, "action": "memory", "label": "F", "sub": "Memória"},
+		"attack": {"pos": vs + Vector2(-125, -120), "r": 72.0, "action": "attack", "label": "ATQ", "sub": "segure: pesado"},
+		"dodge": {"pos": vs + Vector2(-285, -80), "r": 52.0, "action": "dodge", "label": "ESQ", "sub": ""},
+		"frasco": {"pos": vs + Vector2(-400, -70), "r": 40.0, "action": "frasco", "label": "C", "sub": "Frasco"},
+		"eco1": {"pos": vs + Vector2(-270, -215), "r": 44.0, "action": "eco1", "label": "1", "sub": ""},
+		"eco2": {"pos": vs + Vector2(-155, -275), "r": 44.0, "action": "eco2", "label": "2", "sub": ""},
+		"eco3": {"pos": vs + Vector2(-50, -290), "r": 44.0, "action": "eco3", "label": "3", "sub": ""},
+		"skill_q": {"pos": vs + Vector2(-390, -185), "r": 42.0, "action": "skill_q", "label": "Q", "sub": ""},
+		"skill_e": {"pos": vs + Vector2(-370, -300), "r": 42.0, "action": "skill_e", "label": "E", "sub": ""},
+		"agir": {"pos": vs + Vector2(-125, -120), "r": 66.0, "action": "interact", "label": "E", "sub": "Agir"},
+		"memory": {"pos": vs + Vector2(-270, -80), "r": 40.0, "action": "memory", "label": "F", "sub": "Memória"},
 		"pause": {"pos": Vector2(vs.x - 40, 160), "r": 28.0, "key": KEY_ESCAPE, "label": "II", "sub": ""},
 		"notebook": {"pos": Vector2(vs.x - 100, 160), "r": 28.0, "key": KEY_N, "label": "N", "sub": "Caderno"},
 		"guide": {"pos": Vector2(vs.x - 160, 160), "r": 28.0, "key": KEY_H, "label": "?", "sub": "Guia"},
@@ -43,13 +48,17 @@ func _layout() -> void:
 func _visible_ids() -> Array:
 	match main.state:
 		"playing":
-			var ids := ["attack", "dodge", "skill_q", "skill_e", "pause", "guide"]
+			if main.mode == "covil":
+				var l := ["attack", "dodge", "frasco", "skill_q", "skill_e", "pause"]
+				if main.covil.ativo():
+					for i in mini(3, main.covil.c.poderes.lista.size()):
+						l.append("eco%d" % (i + 1))
+				return l
+			var ids := ["agir", "pause", "guide", "notebook"]
 			if main.mode == "labyrinth":
 				ids.append("memory")
-			if not main.hunted:
-				ids.append("notebook")
 			return ids
-		"title", "paused":
+		"title":
 			return ["guide"]
 	return []
 
@@ -63,7 +72,7 @@ func _process(_d: float) -> void:
 	if get_viewport_rect().size != last_vs:
 		last_vs = get_viewport_rect().size
 		_layout()
-	visible = main.touch_mode and (main.state in ["playing", "title", "paused"] or _portrait())
+	visible = main.touch_mode and (main.state in ["playing", "title"] or _portrait())
 	if not visible and (joy_finger >= 0 or held.size() > 0):
 		_release_all()
 	queue_redraw()
@@ -128,12 +137,6 @@ func _press(id: String, down: bool) -> void:
 		ev.pressed = down
 		ev.strength = 1.0 if down else 0.0
 		Input.parse_input_event(ev)
-		# na cidade o E também serve para falar / entrar
-		if id == "skill_e" and (main.mode == "city" or main.interact_target != null):
-			var ev2 := InputEventAction.new()
-			ev2.action = "interact"
-			ev2.pressed = down
-			Input.parse_input_event(ev2)
 	elif down:
 		var k := InputEventKey.new()
 		k.keycode = b["key"]
@@ -184,7 +187,6 @@ func _draw() -> void:
 		draw_string(font, Vector2(get_viewport_rect().size.x / 2 - w / 2, 380), msg, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 0.82, 0.4))
 		return
 	var ids := _visible_ids()
-	var p = main.player
 	for id in ids:
 		var b: Dictionary = buttons[id]
 		var pos: Vector2 = b["pos"]
@@ -193,16 +195,25 @@ func _draw() -> void:
 		var ready := 1.0
 		var label: String = b["label"]
 		var sub: String = b["sub"]
-		if id == "skill_q" and p:
-			sub = p.rd["q"]
-			if p.q_cd > 0.0:
-				ready = 1.0 - p.q_cd / p.q_cd_max
-		elif id == "skill_e" and p:
-			sub = "Agir" if main.mode == "city" or main.interact_target != null else p.rd["e"]
-		elif id == "dodge" and p:
-			ready = 1.0 - maxf(p.dodge_cd, 0.0) / 0.65
+		if main.mode == "covil" and main.covil.ativo():
+			var c = main.covil.c
+			var hud = main.hud
+			match id:
+				"skill_q", "skill_e":
+					sub = hud.Armas.HABILIDADES[c.h.raca][id.right(1)]["nome"]
+					ready = hud.pronto(id.right(1), c)
+				"eco1", "eco2", "eco3":
+					var i := int(id.right(1)) - 1
+					if i < c.poderes.lista.size():
+						sub = c.poderes.lista[i]["ativa"]["nome"]
+						ready = hud.pronto(str(i), c)
+				"frasco":
+					label = str(c.h.frascos)
+					ready = 1.0 if c.h.frascos > 0 else 0.0
 		elif id == "memory":
 			ready = 1.0 if main.memory_charges > 0 else 0.0
+		elif id == "agir":
+			ready = 1.0 if main.interact_target != null else 0.0
 		var fill := Color(0.12, 0.09, 0.14, 0.55 if not pressed else 0.8)
 		draw_circle(pos, r, fill)
 		if ready < 1.0:

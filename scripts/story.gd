@@ -15,10 +15,10 @@ const NEED_ESCAPE := 55
 # runa do Campo de Treino
 const RUNE_READ_RANGE := 170.0
 const RUNE_LINES := [
-	"RECORDE MUNDIAL  -  ANDAR 47  -  xX_Sombra_Xx",
-	"RECORDE MUNDIAL  -  ANDAR 52  -  DonaMorte99",
-	"RECORDE MUNDIAL  -  ANDAR 58  -  zerei_sem_dormir",
-	"RECORDE MUNDIAL  -  ANDAR 61  -  ???",
+	"RECORDE MUNDIAL  -  ANDAR 6  -  xX_Sombra_Xx",
+	"RECORDE MUNDIAL  -  ANDAR 7  -  DonaMorte99",
+	"RECORDE MUNDIAL  -  ANDAR 8  -  zerei_sem_dormir",
+	"RECORDE MUNDIAL  -  ANDAR 9  -  ???",
 ]
 const RUNE_SECRET := "A MALDIÇÃO JÁ ACABOU.  QUEM AINDA DIZ QUE NÃO?"
 
@@ -66,7 +66,7 @@ func add_clue(id: String, text: String) -> void:
 # ---------------------------------------------------------------- exploradores dentro do Labirinto
 
 func spawn_explorers() -> void:
-	var cells: Array = main.maze.dead_ends()
+	var cells: Array = main.maze.dead_ends().filter(func(c): return main.covis.all(func(cv): return cv["cel"] != c))
 	var names: Array = EXPLORER_NAMES.duplicate()
 	names.shuffle()
 	var kinds := ["ferido", "mercador", "parceiro", "andarilho"]
@@ -82,6 +82,9 @@ func spawn_explorers() -> void:
 		e.who = names[i]
 		e.race = EXPLORER_RACES[main.rng.randi() % EXPLORER_RACES.size()]
 		e.position = main.maze.center(c)
+		if main.explorers_idos.has(e.who):
+			e.free()
+			continue
 		main.world.add_child(e)
 
 
@@ -115,12 +118,18 @@ func talk(e: Node) -> void:
 			main.open_menu("O HOMEM QUE RISCA PAREDES", text, [["Voltar", main.close_menu]])
 
 
+func _foi_embora(e: Node) -> void:
+	main.explorers_idos.append(e.who)
+	e.queue_free()
+	main.interact_target = null
+	main.salvar.call_deferred()
+
+
 func _help_wounded(e: Node, cost: int) -> void:
 	main.player.stones -= cost
 	add_reputation(8)
 	main.maze.reveal_traps()
-	e.queue_free()
-	main.interact_target = null
+	_foi_embora(e)
 	main.open_menu("OBRIGADO", "— Eu não vou esquecer isso. Vou contar na Guilda.\n\nAntes de ir, %s te mostra onde estão as armadilhas deste andar." % e.who,
 		[["Continuar", main.close_menu]])
 
@@ -128,8 +137,7 @@ func _help_wounded(e: Node, cost: int) -> void:
 func _buy_potion(e: Node, cost: int) -> void:
 	main.player.stones -= cost
 	main.player.hp = main.player.max_hp
-	e.queue_free()
-	main.interact_target = null
+	_foi_embora(e)
 	main.close_menu()
 	main.show_message("O mercador recolhe a banca e some no escuro.")
 
@@ -138,19 +146,11 @@ func _join(e: Node) -> void:
 	var id := "achado_" + String(e.who)
 	var style := "ranged" if e.race == "fada" else "melee"
 	main.party.append({"id": id, "name": e.who, "hp": 100.0, "max_hp": 100.0, "style": style, "power": 0.9, "race": e.race, "merc": true})
-	var a = main.AllyScript.new()
-	a.main = main
-	a.owner_player = main.player
-	a.kind = "companion"
-	a.comp = main.party[-1]
-	a.orbit = main.rng.randf() * TAU
-	a.position = e.position
-	main.world.add_child(a)
+	main._por_companheiro(main.party[-1], e.position, main.rng.randf() * TAU)
 	add_reputation(4)
-	e.queue_free()
-	main.interact_target = null
+	_foi_embora(e)
 	main.close_menu()
-	main.show_message("%s se juntou a você." % a.comp["name"])
+	main.show_message("%s se juntou a você." % e.who)
 
 
 # ---------------------------------------------------------------- runa do recorde mundial
@@ -199,26 +199,17 @@ func update_rune(delta: float) -> void:
 			[["Sair correndo", main._leave_training]])
 
 
-func draw_rune(ci: CanvasItem) -> void:
-	var font := ThemeDB.fallback_font
-	var pos := rune_pos()
-	var tt := Time.get_ticks_msec() * 0.001
-	var glow := 0.65 + 0.35 * sin(tt * 2.0)
-	var stone := Rect2(pos - Vector2(280, 46), Vector2(560, 92))
-	ci.draw_rect(stone, Color(0.2, 0.19, 0.22))
-	ci.draw_rect(stone, Color(0.45, 0.6, 1.0, glow), false, 3.0)
-	ci.draw_string(font, Vector2(stone.position.x, pos.y + 7), rune_text(), HORIZONTAL_ALIGNMENT_CENTER, stone.size.x, 19, Color(0.6, 0.8, 1.0, glow))
-
-
 # ---------------------------------------------------------------- realeza e nobres
 
-func palace() -> void:
+func palace(extra := []) -> void:
 	if reputation < NEED_PALACE:
 		main.open_menu("PALÁCIO REAL", "Os guardas cruzam as lanças.\n\n— O Palácio não recebe desconhecidos. Faça um nome primeiro.\n\n%s" % reputation_feel(), [["Voltar", main.close_menu]])
 		return
+	if extra.is_empty():
+		extra = main.rotas.opcoes("palace")
 	main.open_menu("SALÃO DOS NOBRES",
 		"Lustres, vinho caro e sorrisos que medem o seu valor.\n\n%s" % reputation_feel(),
-		[["Ouvir o Barão Edric", _baron],
+		extra + [["Ouvir o Barão Edric", _baron],
 		["Conversar em particular com a Duquesa Morvane", _duchess, reputation >= NEED_DUCHESS],
 		["Pedir audiência com o Rei Aldemar", _king, reputation >= NEED_KING],
 		["Voltar", main.close_menu]])
@@ -292,11 +283,20 @@ func _old_man() -> void:
 
 # ---------------------------------------------------------------- finais
 
+## Todo final encerra a partida e deixa uma página, que atravessa as partidas.
 func ending(which: String) -> void:
+	var R = main.Rotas
 	main._save_best()
-	var title := "FIM  -  O ÚLTIMO ANDAR"
-	var text := "O décimo andar fica em silêncio. No coração do Labirinto se abre uma porta que você conhece: a tela de vitória de \"Abismo Eterno\".\n\nVocê zerou o jogo. De novo. Só que desta vez com cicatrizes.\n\nVocê conquistou o Labirinto, %s." % main.char_name
-	if which == "verdade":
-		title = "FIM  -  A VERDADE"
-		text = "O portão enferrujado cede. Do outro lado não há névoa, nem maldição, nem morte.\n\nHá um campo aberto, vento e um céu enorme.\n\nAtrás de você, os muros de Velgard continuam guardando uma mentira. Na sua frente, um mundo inteiro que ninguém deste jogo tinha visto.\n\nVocê descobriu a verdade e fugiu, %s." % main.char_name
-	main.open_menu(title, text, [["Começar uma nova partida", main.restart]])
+	var feitos: Dictionary = main.saber.dados["finais"]
+	feitos[which] = int(feitos.get(which, 0)) + 1
+	var f: Array = R.FINAIS[which]
+	var text: String = f[1].replace("{nome}", main.char_name)
+	if R.PAGINAS.has(which) and main.saber.nova_pagina(which):
+		text += "\n\nNo seu bolso há um pedaço de papel que não estava lá:\n%s\n(Páginas encontradas: %d)" % [R.PAGINAS[which], main.saber.dados["paginas"].size()]
+	main.saber.guardar()
+	main.saber.apagar_partida()
+	main.mode = "none"
+	main.mundo.apagar()
+	main.som.tocar("vitoria")
+	main.som.tocar_musica("musica_cidade")
+	main.open_menu(f[0], text, [["Voltar à tela inicial", main.restart]])

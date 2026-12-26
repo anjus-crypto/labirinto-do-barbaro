@@ -2,6 +2,9 @@ extends Control
 ## Telas antes do jogo: configuração (dificuldade e IA) e escolha de raça.
 
 const W := preload("res://scripts/world_data.gd")
+const Armas := preload("res://nucleo/armas.gd")
+
+const OPCOES := {"musica": ["Música", 1.0], "efeitos": ["Efeitos sonoros", 1.0], "tremor": ["Tremor da tela", 1.0], "brilho": ["Clarear o escuro", 0.5]}
 
 signal finished(kind: String, value: String)
 
@@ -15,6 +18,7 @@ var ai_model: OptionButton
 var api_key: LineEdit
 var remember: CheckBox
 var tutorial_box: CheckBox
+var flags := {}
 var race_desc: Label
 var race_title: Label
 var race_pick := "barbaro"
@@ -41,7 +45,7 @@ func _panel(min_size: Vector2) -> VBoxContainer:
 	panel.custom_minimum_size = min_size
 	center.add_child(panel)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 10)
+	v.add_theme_constant_override("separation", 7)
 	panel.add_child(v)
 	return v
 
@@ -69,8 +73,8 @@ func _button(text: String, cb: Callable) -> Button:
 
 func build_config() -> void:
 	kind = "config"
-	var v := _panel(Vector2(860, 0))
-	var title := _label("CONFIGURAÇÃO DA PARTIDA", 30, Color(1, 0.82, 0.4))
+	var v := _panel(Vector2(940, 0))
+	var title := _label("AJUDAS E OPÇÕES", 26, Color(1, 0.82, 0.4))
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(title)
 
@@ -78,50 +82,46 @@ func build_config() -> void:
 	presets.add_theme_constant_override("separation", 6)
 	v.add_child(presets)
 	for i in W.DIFF_PRESETS.size():
-		var b := _button(W.DIFF_PRESETS[i]["name"], _apply_preset.bind(i))
+		var b := _button(W.DIFF_PRESETS[i]["name"] + ("  (recomendado)" if i == 0 else ""), _apply_preset.bind(i))
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.add_theme_font_size_override("font_size", 14)
 		presets.add_child(b)
-	preset_label = _label("", 15, Color(1, 0.6, 0.5))
+	preset_label = _label("", 15, Color(1, 0.8, 0.6))
 	preset_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(preset_label)
 
-	var grid := GridContainer.new()
-	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 14)
-	v.add_child(grid)
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 26)
+	v.add_child(cols)
+	var grid := _grade(cols)
 	for k in W.DIFF_KEYS:
 		var info: Dictionary = W.DIFF_INFO[k]
-		var l := _label(info["label"], 16)
-		l.custom_minimum_size = Vector2(250, 0)
-		grid.add_child(l)
-		var s := HSlider.new()
-		s.min_value = info["min"]
-		s.max_value = info["max"]
-		s.step = info["step"]
-		s.value = main.diff[k]
-		s.custom_minimum_size = Vector2(420, 24)
-		s.value_changed.connect(_on_slider.bind(k))
-		grid.add_child(s)
-		sliders[k] = s
-		var vl := _label("", 16, Color(1, 0.85, 0.5))
-		vl.custom_minimum_size = Vector2(70, 0)
-		grid.add_child(vl)
-		value_labels[k] = vl
+		_linha(grid, k, info["label"], info["min"], info["max"], info["step"], float(main.diff[k]), _on_slider.bind(k))
+	var grid2 := _grade(cols)
+	for k in OPCOES:
+		_linha(grid2, k, OPCOES[k][0], 0.0, OPCOES[k][1], 0.05, float(main.settings[k]), _on_opcao.bind(k))
+	var caixas := HFlowContainer.new()
+	caixas.add_theme_constant_override("h_separation", 18)
+	v.add_child(caixas)
+	for k in W.DIFF_FLAGS:
+		flags[k] = _caixa(caixas, W.DIFF_FLAGS[k], main.diff[k], func(on): main.diff[k] = on; _refresh_values())
+	_caixa(caixas, "Avisos no chão mais fortes", main.settings["avisos_reforcados"], func(on): main.settings["avisos_reforcados"] = on)
+	_caixa(caixas, "Clarões", main.settings["clarao"], func(on): main.settings["clarao"] = on)
 	_refresh_values()
 
 	var trow := HBoxContainer.new()
 	trow.add_theme_constant_override("separation", 20)
 	v.add_child(trow)
-	var death_l := _label("Morte permanente: sempre ativa.", 15, Color(1, 0.4, 0.35))
+	var death_l := _label("Morte permanente: sempre ativa.", 14, Color(1, 0.4, 0.35))
 	death_l.autowrap_mode = TextServer.AUTOWRAP_OFF   # dentro de uma linha, quebrar deixava uma letra por linha
 	trow.add_child(death_l)
 	tutorial_box = CheckBox.new()
 	tutorial_box.text = "Mostrar dicas do tutorial durante o jogo"
+	_ver_caixa(tutorial_box)
 	tutorial_box.button_pressed = main.settings["tutorial"]
 	trow.add_child(tutorial_box)
 	v.add_child(HSeparator.new())
-	v.add_child(_label("INTELIGÊNCIA DOS NPCs", 20, Color(1, 0.82, 0.4)))
+	v.add_child(_label("CONVERSA COM OS MORADORES", 17, Color(1, 0.82, 0.4)))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	v.add_child(row)
@@ -147,6 +147,7 @@ func build_config() -> void:
 	v.add_child(api_key)
 	remember = CheckBox.new()
 	remember.text = "Lembrar a chave neste computador"
+	_ver_caixa(remember)
 	remember.button_pressed = main.settings["remember_key"]
 	v.add_child(remember)
 	v.add_child(_label("No modo Claude, cada fala é enviada à API da Anthropic e cobrada na sua conta. Se a conexão falhar, a IA local responde no lugar.", 13, Color(0.7, 0.7, 0.75)))
@@ -157,7 +158,7 @@ func build_config() -> void:
 	var back := _button("Voltar", func(): finished.emit("config", "back"))
 	back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	buttons.add_child(back)
-	var go := _button("Continuar  »", _confirm_config)
+	var go := _button("Escolher a raça  »" if main.config_volta == "nova" else "Salvar", _confirm_config)
 	go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	buttons.add_child(go)
 
@@ -166,6 +167,65 @@ func _apply_preset(i: int) -> void:
 	for k in W.DIFF_KEYS:
 		sliders[k].set_value_no_signal(W.DIFF_PRESETS[i][k])
 		main.diff[k] = W.DIFF_PRESETS[i][k]
+	for k in flags:
+		flags[k].set_pressed_no_signal(W.DIFF_PRESETS[i][k])
+		main.diff[k] = W.DIFF_PRESETS[i][k]
+	_refresh_values()
+
+
+func _grade(pai: Control) -> GridContainer:
+	var g := GridContainer.new()
+	g.columns = 3
+	g.add_theme_constant_override("h_separation", 10)
+	pai.add_child(g)
+	return g
+
+
+func _linha(g: GridContainer, k: String, nome: String, menor: float, maior: float, passo: float, valor: float, cb: Callable) -> void:
+	var l := _label(nome, 15)
+	l.custom_minimum_size = Vector2(185, 0)
+	g.add_child(l)
+	var s := HSlider.new()
+	s.min_value = menor
+	s.max_value = maior
+	s.step = passo
+	s.value = valor
+	s.custom_minimum_size = Vector2(170, 24)
+	s.value_changed.connect(cb)
+	g.add_child(s)
+	sliders[k] = s
+	var vl := _label("", 15, Color(1, 0.85, 0.5))
+	vl.custom_minimum_size = Vector2(52, 0)
+	g.add_child(vl)
+	value_labels[k] = vl
+
+
+func _caixa(pai: Control, texto: String, ligada: bool, cb: Callable) -> CheckBox:
+	var c := CheckBox.new()
+	c.text = texto
+	c.button_pressed = ligada
+	c.add_theme_font_size_override("font_size", 14)
+	_ver_caixa(c)
+	c.toggled.connect(cb)
+	pai.add_child(c)
+	return c
+
+
+## O quadradinho desmarcado do tema padrão some no fundo escuro.
+func _ver_caixa(c: CheckBox) -> void:
+	var img := Image.create(18, 18, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.85, 0.65, 0.3))
+	img.fill_rect(Rect2i(2, 2, 14, 14), Color(0.05, 0.04, 0.06))
+	c.add_theme_icon_override("unchecked", ImageTexture.create_from_image(img))
+	var sim: Image = img.duplicate()
+	sim.fill_rect(Rect2i(5, 5, 8, 8), Color(1, 0.85, 0.5))
+	c.add_theme_icon_override("checked", ImageTexture.create_from_image(sim))
+
+
+func _on_opcao(value: float, k: String) -> void:
+	main.settings[k] = value
+	main._aplicar_opcoes()
+	main.som.tocar("clique")
 	_refresh_values()
 
 
@@ -176,8 +236,14 @@ func _on_slider(value: float, k: String) -> void:
 
 func _refresh_values() -> void:
 	for k in W.DIFF_KEYS:
-		value_labels[k].text = "x%.2f" % main.diff[k]
-	preset_label.text = "Dificuldade: " + main.difficulty_name()
+		value_labels[k].text = String(W.DIFF_INFO[k]["fmt"]) % float(main.diff[k])
+	for k in OPCOES:
+		value_labels[k].text = "%d%%" % int(float(main.settings[k]) * 100.0)
+	var nome: String = main.difficulty_name()
+	preset_label.text = nome
+	for p in W.DIFF_PRESETS:
+		if p["name"] == nome:
+			preset_label.text = "%s: %s" % [nome, p["desc"]]
 
 
 func _confirm_config() -> void:
@@ -245,8 +311,10 @@ func _select_race(r: String) -> void:
 	var d: Dictionary = W.RACES[r]
 	race_title.text = d["name"]
 	var txt: String = d["desc"]
-	txt += "\n\nVida %d  ·  Dano %d  ·  Velocidade %d  ·  Arma: %s" % [int(d["hp"]), int(d["damage"]), int(d["speed"]), d["weapon"]]
-	txt += "\nRecurso: %s  ·  Q %s  ·  E %s" % [d["resource"], d["q"], d["e"]]
+	var hb: Dictionary = Armas.HABILIDADES[r]
+	txt += "\n\nVida %d  ·  Velocidade %d  ·  Arma: %s" % [int(100 + (float(d["hp"]) - 115.0) * 0.5), int(d["speed"]), d["weapon"]]
+	txt += "\nRecurso: %s  ·  Q %s  ·  E %s" % [d["resource"], hb["q"]["nome"], hb["e"]["nome"]]
+	txt += "\n\nTrês despertares possíveis e uma rota só desta raça."
 	if not d["essences"]:
 		txt += "\n\nAtenção: não pode absorver essências."
 	race_desc.text = txt

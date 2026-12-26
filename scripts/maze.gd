@@ -190,7 +190,7 @@ func update_traps(delta: float, main: Node) -> void:
 		if p.global_position.distance_to(tr["pos"]) > 30.0:
 			continue
 		tr["found"] = true
-		var base: float = (10.0 + main.floor_num * 2.0) * float(main.diff["enemy_dmg"])
+		var base: float = (10.0 + main.floor_num * 2.0) 
 		main.shake(9.0)
 		match String(tr["kind"]):
 			"espinhos":
@@ -198,51 +198,20 @@ func update_traps(delta: float, main: Node) -> void:
 					continue
 				tr["t"] = 1.4
 				main.show_message("ESPINHOS!")
-				p.take_damage(base, null)
+				p.take_damage(base, "Espinhos")
 			"alarme":
 				tr["used"] = true
-				main.show_message("Um estalo... e um sino. ARMADILHA DE ALARME!")
-				for i in 4:
-					main.spawn_enemy("rastejante", tr["pos"] + Vector2.from_angle(TAU * i / 4.0) * 80.0)
+				main.show_message("Um sino! O próximo monstro já vai te esperar furioso")
+				main.som.tocar("sino")
+				main.alarme = true
 			"isca":
 				tr["used"] = true
 				main.show_message("As pedras eram iscas! BUM!")
 				main.ring_fx(tr["pos"], 90.0, Color(1.0, 0.5, 0.15))
-				p.take_damage(base * 1.3, null)
+				p.take_damage(base * 1.3, "Pedras-isca")
 			"volta":
 				tr["used"] = true
 				main.show_message("O chão gira... você voltou pro começo. Sacanagem!")
 				main.ring_fx(tr["pos"], 70.0, Color(0.6, 0.4, 1.0))
 				p.global_position = center(start)
-				main.camera.reset_smoothing()
 
-
-func draw_traps(ci: CanvasItem) -> void:
-	for tr in traps:
-		var pos: Vector2 = tr["pos"]
-		var found: bool = tr["found"]
-		match String(tr["kind"]):
-			"isca":
-				# parece um montinho de pedras mágicas... até explodir
-				if not bool(tr["used"]):
-					for o in [Vector2(-7, 3), Vector2(6, -2), Vector2(1, 8)]:
-						ci.draw_circle(pos + o, 5.0, Color(1.0, 0.75, 0.25))
-					if found:
-						ci.draw_arc(pos, 24.0, 0.0, TAU, 20, Color(1, 0.3, 0.2, 0.8), 2.0)
-				else:
-					ci.draw_circle(pos, 20.0, Color(0, 0, 0, 0.45))
-			"espinhos":
-				ci.draw_rect(Rect2(pos - Vector2(26, 26), Vector2(52, 52)), Color(0, 0, 0, 0.28 if found else 0.12))
-				for x in [-14.0, 0.0, 14.0]:
-					for y in [-14.0, 0.0, 14.0]:
-						var q := pos + Vector2(x, y)
-						if float(tr["t"]) > 0.9:
-							ci.draw_colored_polygon(PackedVector2Array([q + Vector2(-4, 4), q + Vector2(0, -14), q + Vector2(4, 4)]), Color(0.8, 0.8, 0.85))
-						else:
-							ci.draw_circle(q, 2.0, Color(0.05, 0.04, 0.05, 0.9 if found else 0.5))
-			"alarme":
-				ci.draw_rect(Rect2(pos - Vector2(18, 18), Vector2(36, 36)), Color(0.45, 0.35, 0.3, 0.6 if found else 0.18), false, 2.0)
-				if found:
-					ci.draw_circle(pos, 4.0, Color(0.9, 0.3, 0.2))
-			"volta":
-				ci.draw_arc(pos, 20.0, 0.3, 5.0, 24, Color(0.6, 0.4, 1.0, 0.7 if found else 0.16), 2.5)
